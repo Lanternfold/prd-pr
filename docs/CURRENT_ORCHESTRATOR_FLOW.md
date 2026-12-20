@@ -16,8 +16,15 @@ The notes below were true at an earlier audit and are **corrected** where the en
 
 ```mermaid
 flowchart TB
-  A["validate-prd / contractGate"] --> B["bootstrap Studio + Git"]
+  A["validate-prd / contractGate"] --> R["resolve target identity"]
+  R -->|none| B["bootstrap Studio + Git"]
+  R -->|existing intended| C0["inspect and continue"]
+  R -->|orchestrator ordinary| Z["refuse"]
+  R -->|SELF_DEVELOPMENT| S["dedicated self-development path"]
+  R -->|ambiguous/mismatch| HUM["ask human"]
   B --> C["graph Ready"]
+  C0 --> C
+  S --> C
   C --> D["prepare packet"]
   D --> E{"interactive?"}
   E -->|plugin| F["implement in current Cursor session"]

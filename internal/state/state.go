@@ -83,6 +83,18 @@ const (
 	EventRuntimeSkipped            = "runtime_skipped"
 	EventSelfDevelopmentAuthorized = "self_development_authorized"
 	EventSelfDevelopmentRefused    = "self_development_refused"
+	EventTargetResolved            = "target_resolved"
+	EventExistingInspected         = "existing_product_inspected"
+	EventPRReviewed                = "pr_reviewed"
+	EventPostMergeVerified         = "post_merge_verified"
+	EventReleaseBlocked            = "release_blocked"
+	EventReleasePublished          = "release_published"
+
+	LifecycleBootstrap = "bootstrap"
+	LifecycleContinue  = "continue"
+
+	AgentReviewApproved = "APPROVED"
+	AgentReviewChanges  = "CHANGES_REQUIRED"
 
 	ExecutionModeNormal          = "NORMAL"
 	ExecutionModeSelfDevelopment = "SELF_DEVELOPMENT"
@@ -166,6 +178,9 @@ type State struct {
 	ProjectLocation     string          `json:"project_location,omitempty"`
 	StudioCategory      string          `json:"studio_category,omitempty"`
 	ExecutionMode       string          `json:"execution_mode,omitempty"`
+	LifecyclePath       string          `json:"lifecycle_path,omitempty"`
+	TargetCase          string          `json:"target_case,omitempty"`
+	InspectedExisting   bool            `json:"inspected_existing,omitempty"`
 	SelfDevelopment     SelfDevelopment `json:"self_development,omitempty"`
 	Repository          Repository      `json:"repository,omitempty"`
 	Bootstrap           Bootstrap       `json:"bootstrap,omitempty"`
@@ -243,6 +258,16 @@ type Repository struct {
 	RulesetName         string            `json:"ruleset_name,omitempty"`
 	RulesetID           string            `json:"ruleset_id,omitempty"`
 	RulesetStatus       string            `json:"ruleset_status,omitempty"`
+	AgentReview         string            `json:"agent_review,omitempty"`
+	AgentReviewReason   string            `json:"agent_review_reason,omitempty"`
+	ReviewIterations    int               `json:"review_iterations,omitempty"`
+	PROriginPRD         string            `json:"pr_origin_prd,omitempty"`
+	PRRunID             string            `json:"pr_run_id,omitempty"`
+	PRPhaseID           string            `json:"pr_phase_id,omitempty"`
+	PostMergeVerified   bool              `json:"post_merge_verified,omitempty"`
+	ReleaseState        string            `json:"release_state,omitempty"`
+	ReleaseVersion      string            `json:"release_version,omitempty"`
+	LocalUpdateCommand  string            `json:"local_update_command,omitempty"`
 }
 
 // Event is one append-only journal line. It is not the source of truth.

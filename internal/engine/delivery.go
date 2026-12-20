@@ -124,7 +124,7 @@ func (e *Engine) ensurePRLocked(ctx context.Context, g *state.Guard, st state.St
 		title = "PRD→PR milestone"
 	}
 	if body == "" {
-		body = "Created by prdpr. Auto-merge is off unless explicitly enabled."
+		body = prMetadataBody(st)
 	}
 	pr, err := e.opts.GH.EnsurePR(ctx, root, title, body, base, head)
 	if err != nil {
@@ -162,6 +162,9 @@ func (e *Engine) ensurePRLocked(ctx context.Context, g *state.Guard, st state.St
 	} else if st.Repository.PRCreatedAt == "" {
 		st.Repository.PRCreatedAt = e.opts.Now().UTC().Format("2006-01-02T15:04:05Z07:00")
 	}
+	st.Repository.PROriginPRD = firstNonEmpty(st.PRDPath, st.Repository.PROriginPRD)
+	st.Repository.PRRunID = firstNonEmpty(st.CurrentRunID, st.Repository.PRRunID)
+	st.Repository.PRPhaseID = firstNonEmpty(st.CurrentPhaseID, st.Repository.PRPhaseID)
 	st.Repository.GitHubBlock = ""
 	if st.Repository.MergeStatus != state.PRMerged {
 		st.Repository.MergeStatus = state.PROpen
@@ -249,6 +252,12 @@ func EvaluateMerge(cfg config.Config, st state.State, ex Execution, pr vcs.PR, c
 	}
 	if !ex.VerifiedSuccess {
 		return wait("verified_success is not true")
+	}
+	if st.Repository.AgentReview == state.AgentReviewChanges {
+		return wait("agent/LLM review is CHANGES_REQUIRED")
+	}
+	if st.Repository.AgentReview != state.AgentReviewApproved {
+		return wait("agent/LLM PR review is not APPROVED")
 	}
 	if v != nil && v.ManualVerificationRequired {
 		return wait("manual verification is pending")
@@ -370,6 +379,13 @@ func (e *Engine) mergeLocked(ctx context.Context, g *state.Guard, st state.State
 		return MergeDecision{Allow: false, Status: state.PRWaitingForMerge, Reason: res.Reason}, res, nil
 	}
 	st = e.recordMerged(g, st, pr, res, cfg)
+	st.Repository.PostMergeVerified = ex.VerifiedSuccess
+	if ex.VerifiedSuccess {
+		_ = g.AppendEvent(state.Event{Kind: state.KindResult, Name: state.EventPostMergeVerified, Payload: state.Payload(map[string]bool{"ok": true})})
+	} else {
+		st.Repository.ReleaseState = "RELEASE_FAILED"
+		_ = g.AppendEvent(state.Event{Kind: state.KindResult, Name: state.EventReleaseBlocked, Payload: state.Payload(map[string]string{"reason": "post-merge verification failed"})})
+	}
 	st = e.cleanupMergedBranch(ctx, g, st, root, pr, cfg)
 	_ = g.Save(st)
 	return dec, res, nil
@@ -469,9 +485,13 @@ func (e *Engine) maybeDeliverLocked(ctx context.Context, g *state.Guard, st stat
 		return st, nil
 	}
 	var err error
-	st, _, err = e.ensurePRLocked(ctx, g, st, root, "PRD→PR milestone", "")
+	st, _, err = e.ensurePRLocked(ctx, g, st, root, "PRD→PR milestone", prMetadataBody(st))
 	if err != nil {
 		return st, err
+	}
+	st = e.reviewPRLocked(ctx, g, st, root)
+	if st.Repository.AgentReview == state.AgentReviewChanges {
+		return st, nil
 	}
 	if !cfg.AutoMergeEnabled {
 		return st, nil

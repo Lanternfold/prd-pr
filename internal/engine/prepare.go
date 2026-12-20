@@ -7,6 +7,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/lanternfold/prd-pr/internal/contractx"
+	"github.com/lanternfold/prd-pr/internal/features"
 	"github.com/lanternfold/prd-pr/internal/graph"
 	"github.com/lanternfold/prd-pr/internal/human"
 	"github.com/lanternfold/prd-pr/internal/packet"
@@ -15,6 +17,7 @@ import (
 	"github.com/lanternfold/prd-pr/internal/preflight"
 	"github.com/lanternfold/prd-pr/internal/state"
 	"github.com/lanternfold/prd-pr/internal/subagent"
+	"github.com/lanternfold/prd-pr/internal/target"
 )
 
 const cursorAgentCheckID = "machine.cursor_agent"
@@ -52,7 +55,8 @@ func (e *Engine) prepareProduct(ctx context.Context, req Request, selfDev bool) 
 	if err != nil {
 		return refused(root, err.Error()), nil
 	}
-	if _, err := store.Init(); err != nil {
+	initRes, err := store.Init()
+	if err != nil {
 		return refused(root, err.Error()), nil
 	}
 	g, err := store.Lock()
@@ -64,6 +68,18 @@ func (e *Engine) prepareProduct(ctx context.Context, req Request, selfDev bool) 
 	st, err := g.Load()
 	if err != nil {
 		return refused(root, err.Error()), nil
+	}
+	if !initRes.Created && !selfDev {
+		st.LifecyclePath = state.LifecycleContinue
+		st.InspectedExisting = true
+		st.TargetCase = target.CaseExistingIntended
+		_ = g.AppendEvent(state.Event{
+			Kind:    state.KindResult,
+			Name:    state.EventExistingInspected,
+			Payload: state.Payload(map[string]string{"root": root, "path": state.LifecycleContinue}),
+		})
+	} else if st.LifecyclePath == "" && !selfDev {
+		st.LifecyclePath = state.LifecycleBootstrap
 	}
 	st, err = e.recoverLocked(ctx, g, st)
 	if err != nil {
@@ -189,6 +205,10 @@ func (e *Engine) prepareLocked(ctx context.Context, g *state.Guard, st state.Sta
 	if err := g.WriteFile(packetRel, packetBytes); err != nil {
 		return e.persistPrepareRefusal(g, st, root, string(phaseID), err.Error())
 	}
+	inv := features.Extract(doc)
+	_ = features.Persist(root, inv)
+	dec := target.Decision{Case: st.TargetCase, Path: st.LifecyclePath, Root: root, Inspected: st.InspectedExisting}
+	_ = contractx.Persist(root, contractx.FromPRD(doc, dec, e.opts.Now()))
 
 	fc := human.Forecast{}
 	if e.cfg().GitHubEnabled {

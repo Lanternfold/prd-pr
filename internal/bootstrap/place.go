@@ -90,6 +90,28 @@ func Place(sourcePRD, dest string, sel Selection, doc *prd.Document) (PlaceResul
 	return out, nil
 }
 
+// WritePRD updates dest/PRD.md from sourcePRD for existing-product continuation.
+// It does not create a second project directory.
+func WritePRD(sourcePRD, dest string) error {
+	sourcePRD, err := filepath.Abs(sourcePRD)
+	if err != nil {
+		return err
+	}
+	dest, err = filepath.Abs(dest)
+	if err != nil {
+		return err
+	}
+	srcBytes, err := os.ReadFile(sourcePRD)
+	if err != nil {
+		return err
+	}
+	destPRD := filepath.Join(dest, "PRD.md")
+	if canonicalPath(sourcePRD) == canonicalPath(destPRD) {
+		return nil
+	}
+	return os.WriteFile(destPRD, srcBytes, 0o644)
+}
+
 func conflictingContents(dest, sourcePRD string) (bool, string) {
 	entries, err := os.ReadDir(dest)
 	if err != nil {

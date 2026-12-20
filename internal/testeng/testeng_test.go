@@ -53,7 +53,7 @@ func TestMissingGoModUnsupported(t *testing.T) {
 
 func TestUnsupportedProject(t *testing.T) {
 	root := t.TempDir()
-	if err := os.WriteFile(filepath.Join(root, "package.json"), []byte(`{"name":"x"}`), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(root, "Cargo.toml"), []byte("[package]\nname=\"x\"\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	pkt := samplePacket(root, false)
@@ -368,4 +368,51 @@ func listProduct(t *testing.T, root string) map[string]struct{} {
 		return nil
 	})
 	return out
+}
+
+func TestNodeProjectPassing(t *testing.T) {
+	root := t.TempDir()
+	if err := os.WriteFile(filepath.Join(root, "package.json"), []byte(`{"name":"web","scripts":{"test":"true"}}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	pkt := packet.Packet{
+		SchemaVersion:    packet.SchemaVersion,
+		TaskID:           "task_test",
+		ProjectID:        "proj_test",
+		PhaseID:          "P1",
+		Objective:        "Verify web",
+		ProductRoot:      root,
+		DefinitionOfDone: []string{"tests pass"},
+	}
+	res := testeng.New(testeng.Options{Runner: passingRunner(), LookPath: func(file string) (string, error) {
+		if file == "npm" {
+			return "/usr/bin/npm", nil
+		}
+		return file, nil
+	}}).Run(context.Background(), testeng.Request{ProductRoot: root, Packet: pkt, TaskID: pkt.TaskID, PhaseID: pkt.PhaseID})
+	if res.Status != testeng.StatusVerified {
+		t.Fatalf("status=%s reason=%s", res.Status, res.Reason)
+	}
+}
+
+func TestNodeProjectBlockedWithoutTestScript(t *testing.T) {
+	root := t.TempDir()
+	if err := os.WriteFile(filepath.Join(root, "package.json"), []byte(`{"name":"web"}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	pkt := samplePacket(root, false)
+	res := testeng.New(testeng.Options{}).Run(context.Background(), testeng.Request{ProductRoot: root, Packet: pkt})
+	if res.Status != testeng.StatusBlocked {
+		t.Fatalf("status=%s reason=%s", res.Status, res.Reason)
+	}
+}
+
+func passingRunner() *proc.Runner {
+	return &proc.Runner{
+		Start: func(cmd *exec.Cmd) error {
+			cmd.Process = &os.Process{Pid: 1}
+			return nil
+		},
+		Wait: func(*exec.Cmd) error { return nil },
+	}
 }

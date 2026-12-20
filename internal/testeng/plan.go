@@ -18,7 +18,11 @@ var (
 	reTestsPass   = regexp.MustCompile(`(?i)tests?\s+pass`)
 )
 
-const kindGo = "go"
+const (
+	kindGo      = "go"
+	kindNode    = "node"
+	kindBrowser = "browser"
+)
 
 // BuildPlan is deterministic. It does not invent tests and does not execute PRD shell strings.
 func BuildPlan(root string, pkt packet.Packet) Plan {
@@ -27,8 +31,10 @@ func BuildPlan(root string, pkt packet.Packet) Plan {
 		TaskID:      pkt.TaskID,
 		PhaseID:     pkt.PhaseID,
 	}
-	if hasGoMod(root) {
-		p.Kind = kindGo
+	kind, mgr, script := detectProject(root)
+	p.Kind = kind
+	switch kind {
+	case kindGo:
 		p.Checks = append(p.Checks, Check{
 			ID:       "go.test",
 			Kind:     KindGoTest,
@@ -36,7 +42,25 @@ func BuildPlan(root string, pkt packet.Packet) Plan {
 			Required: true,
 			Command:  Command{Program: "go", Args: []string{"test", "./..."}},
 		})
-	} else {
+	case kindNode, kindBrowser:
+		if script == "" {
+			p.Checks = append(p.Checks, Check{
+				ID:       "node.test",
+				Kind:     KindNpmTest,
+				Name:     "declared verification command",
+				Required: true,
+				Detail:   "no test script declared",
+			})
+		} else {
+			p.Checks = append(p.Checks, Check{
+				ID:       "node.test",
+				Kind:     KindNpmTest,
+				Name:     mgr + " test",
+				Required: true,
+				Command:  Command{Program: mgr, Args: []string{"test"}},
+			})
+		}
+	default:
 		p.Kind = "unsupported"
 	}
 
@@ -49,7 +73,7 @@ func BuildPlan(root string, pkt packet.Packet) Plan {
 			ID:       "test.expect." + strconv.Itoa(i+1),
 			Kind:     KindTestID,
 			Name:     name,
-			Required: p.Kind == kindGo,
+			Required: p.Kind == kindGo || p.Kind == kindNode || p.Kind == kindBrowser,
 		})
 	}
 
@@ -119,6 +143,32 @@ func acceptanceCheck(id, prefix, text, projectKind string) Check {
 		return Check{ID: id, Kind: KindGoSymbol, Name: prefix + ": Go symbol " + m[1], Required: true, Detail: m[1]}
 	}
 	return Check{ID: id, Kind: KindAcceptance, Name: prefix + ": " + clip(text, 80), Required: true, Detail: text}
+}
+
+func detectProject(root string) (kind, manager, testScript string) {
+	if hasGoMod(root) {
+		return kindGo, "go", "test"
+	}
+	pkg := filepath.Join(root, "package.json")
+	data, err := os.ReadFile(pkg)
+	if err != nil {
+		return "unsupported", "", ""
+	}
+	kind = kindNode
+	low := strings.ToLower(string(data))
+	if strings.Contains(low, "vite") || strings.Contains(low, "react") || strings.Contains(low, `"vue"`) {
+		kind = kindBrowser
+	}
+	manager = "npm"
+	if _, err := os.Stat(filepath.Join(root, "pnpm-lock.yaml")); err == nil {
+		manager = "pnpm"
+	} else if _, err := os.Stat(filepath.Join(root, "yarn.lock")); err == nil {
+		manager = "yarn"
+	}
+	if strings.Contains(low, `"test"`) {
+		testScript = "test"
+	}
+	return kind, manager, testScript
 }
 
 func hasGoMod(root string) bool {

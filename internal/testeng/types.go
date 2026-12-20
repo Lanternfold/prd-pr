@@ -23,6 +23,7 @@ const (
 	StatusIncomplete             = "VERIFICATION_INCOMPLETE"
 	StatusTimeout                = "TEST_TIMEOUT"
 	StatusUnsupported            = "UNSUPPORTED_PROJECT"
+	StatusBlocked                = "VERIFICATION_BLOCKED"
 	StatusInfrastructure         = "INFRASTRUCTURE_ERROR"
 	StatusManual                 = "MANUAL_VERIFICATION_REQUIRED"
 )
@@ -41,6 +42,7 @@ const (
 
 const (
 	KindGoTest     = "go_test"
+	KindNpmTest    = "npm_test"
 	KindTestID     = "test_id"
 	KindAcceptance = "acceptance"
 	KindFileExists = "file_exists"

@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/lanternfold/prd-pr/internal/features"
 	"github.com/lanternfold/prd-pr/internal/human"
 	"github.com/lanternfold/prd-pr/internal/packet"
 	"github.com/lanternfold/prd-pr/internal/repair"
@@ -168,7 +169,7 @@ func (e *Engine) persistVerify(ctx context.Context, g *state.Guard, st state.Sta
 		st.CurrentState = state.StateVerified
 	case testeng.StatusManual:
 		st.CurrentState = state.StateWaitingForHuman
-	case testeng.StatusIncomplete, testeng.StatusUnsupported, testeng.StatusInfrastructure:
+	case testeng.StatusIncomplete, testeng.StatusUnsupported, testeng.StatusInfrastructure, testeng.StatusBlocked:
 		st.CurrentState = state.StateVerificationIncomplete
 	}
 	if vres.RunID != "" {
@@ -192,6 +193,7 @@ func (e *Engine) persistVerify(ctx context.Context, g *state.Guard, st state.Sta
 			"manual":           vres.ManualVerificationRequired,
 		}),
 	})
+	e.syncFeatures(root, vres)
 	if vres.Status == testeng.StatusVerified {
 		st.LastKnownGoodCommit = vres.HeadSHA
 		if err := e.completeLocked(ctx, g, st, root); err != nil {
@@ -250,4 +252,17 @@ func loadPacket(root, rel string) (packet.Packet, error) {
 		return packet.Packet{}, err
 	}
 	return packet.Unmarshal(raw)
+}
+
+func (e *Engine) syncFeatures(root string, vres testeng.Result) {
+	raw, err := os.ReadFile(filepath.Join(root, features.RelJSON))
+	if err != nil {
+		return
+	}
+	var inv features.Inventory
+	if json.Unmarshal(raw, &inv) != nil {
+		return
+	}
+	inv = features.MarkVerified(inv, vres.VerifiedSuccess, vres.Reason)
+	_ = features.Persist(root, inv)
 }

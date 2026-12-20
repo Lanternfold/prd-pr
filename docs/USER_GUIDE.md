@@ -13,23 +13,40 @@ You supply a PRD. The engine decides whether that PRD is precise enough to imple
 ```text
 PRD path
 → validate
-→ determine project
-→ bootstrap
+→ resolve intended product
+→ bootstrap if missing, or continue if it exists
 → graph
 → implement
 → verify
+→ PR / review / merge
 → repair
 → deliver
 → runtime
 ```
 
-The human is an **exception handler**: unresolved product decisions, missing credentials, unsafe operations, exhausted repair, GitHub auth failures. You should not operate the loop step by step unless you are debugging.
+The human is an **exception handler**: unresolved product decisions, missing credentials, unsafe operations, exhausted repair, GitHub auth failures, and **ambiguous repository identity**. You should not operate the loop step by step unless you are debugging.
+
+## New vs existing products
+
+`/prdpr` and `prdpr <PRD.md>` resolve the intended repository first:
+
+| Situation | Behavior |
+|---|---|
+| Target does not exist | Bootstrap/create the Studio project, then continue the pipeline |
+| Target exists and matches the PRD | Inspect current state, apply the PRD as an update, do not create a second project |
+| Existing repo does not match the PRD | Ask the human; do not apply the PRD there |
+| Identity is ambiguous | Ask the human; do not guess |
+| Target is the `prd-pr` orchestrator | Ordinary execution is refused |
+| Explicit `SELF_DEVELOPMENT` against `prd-pr` | Dedicated self-development path |
+
+Repository existence is not authorization.
 
 ## Quick start
 
-The current published release is **v0.1.1**. Install that binary, put `prdpr` on `PATH`, then pass a PRD:
+The current published release is **v0.1.1**. Primary install:
 
 ```bash
+go install github.com/lanternfold/prd-pr/cmd/prdpr@v0.1.1
 prdpr version   # 0.1.1
 prdpr doctor
 prdpr path/to/PRD.md
@@ -45,16 +62,21 @@ prdpr validate-prd path/to/PRD.md
 
 ## Installation and setup
 
-### Released binary (normal users)
+### Released module (normal users)
 
 Current release: **[v0.1.1](https://github.com/Lanternfold/prd-pr/releases/tag/v0.1.1)**.
 
-1. Download the `prdpr` artifact that matches your OS and architecture (`prdpr_0.1.1_darwin_arm64`, `prdpr_0.1.1_darwin_amd64`, `prdpr_0.1.1_linux_arm64`, or `prdpr_0.1.1_linux_amd64`).
-2. Download `prdpr_0.1.1_checksums.txt` from the same release and verify the artifact.
-3. Install the file as `prdpr` on your `PATH` (for example `$HOME/.local/bin/prdpr`) and mark it executable.
-4. Run `prdpr version` (expect `0.1.1`) and `prdpr doctor`.
+```bash
+go install github.com/lanternfold/prd-pr/cmd/prdpr@v0.1.1
+prdpr version   # 0.1.1
+prdpr doctor
+```
 
-Example (macOS Apple Silicon):
+`go install` writes `prdpr` to `$GOBIN` if set, otherwise `$GOPATH/bin` (default `$HOME/go/bin`). Add that directory to `PATH` if needed.
+
+GitHub Release binaries are an alternative: download the artifact for your OS/architecture, verify `prdpr_0.1.1_checksums.txt`, and install as `prdpr` on `PATH`.
+
+Example (macOS Apple Silicon, binary alternative):
 
 ```bash
 mkdir -p "$HOME/.local/bin"

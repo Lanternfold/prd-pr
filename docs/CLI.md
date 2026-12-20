@@ -16,7 +16,7 @@ Related: [USER_GUIDE.md](USER_GUIDE.md), [FLOW.md](FLOW.md), [CURSOR.md](CURSOR.
 
 Same as `prdpr bootstrap`.
 
-**What it does:** Contract-validates the PRD, selects Studio type/location, places the project, bootstraps Git (and GitHub when enabled), then prepares the next READY phase. Does not invoke a coding worker.
+**What it does:** Contract-validates the PRD, resolves the intended product/repository, bootstraps a new Studio project or continues an existing intended product, then prepares the next READY phase. Does not invoke a coding worker. Ordinary execution against the `prd-pr` orchestrator repository is refused; explicit `SELF_DEVELOPMENT` uses the dedicated path.
 
 **When to use it:** First entry from a PRD path.
 
@@ -145,6 +145,8 @@ Same as `prdpr bootstrap`.
 **What it does:** Builds a deterministic task packet and Git baseline. Selects the first READY phase when `--phase` is omitted. Runs preflight internally (interactive mode does not require `cursor-agent`) and refuses when preflight is blocking. Refuses BLOCKED, COMPLETED, unknown, and WAITING phases. Marks the selected node RUNNING. Does not invoke Cursor.
 
 Ordinary execution against the PRD→PR orchestrator repository is refused. `--self-development` opts into a dedicated `SELF_DEVELOPMENT` path. The engine does not infer that mode from the working directory, `.project`, or a PRD title. The PRD must also contain `Execution mode: SELF_DEVELOPMENT`, and the target must be the orchestrator module `github.com/lanternfold/prd-pr`.
+
+`prepare` does not refuse solely because `product_root` already exists. Initialized non-orchestrator products continue from persisted state.
 
 **When to use it:** Interactive path after bootstrap; plugin after a verified phase to get the next READY packet. CLI-first users run this in `product_root` after `prdpr <PRD.md>` if they still need a packet. A separate `inspect`/`preflight` CLI call is not required. Use `--self-development` only when deliberately modifying `prd-pr` itself.
 

@@ -12,6 +12,7 @@ import (
 	"github.com/lanternfold/prd-pr/internal/engine"
 	"github.com/lanternfold/prd-pr/internal/human"
 	"github.com/lanternfold/prd-pr/internal/preflight"
+	"github.com/lanternfold/prd-pr/internal/repair"
 )
 
 func engineOpts(rt Runtime) engine.Options {
@@ -81,8 +82,8 @@ func runRepair(args []string, stdout, stderr io.Writer, rt Runtime) int {
 	for _, p := range pkt.AllowedPaths {
 		fmt.Fprintf(stdout, "  %s\n", p)
 	}
-	fmt.Fprintf(stdout, "packet: %s\n", fmt.Sprintf(".project/packets/repair_%s_%d.json", pkt.IncidentID, pkt.Attempt))
-	fmt.Fprintln(stdout, "Implement this repair packet in the current Cursor session. Do not launch another Cursor.")
+	fmt.Fprintf(stdout, "packet: %s\n", repair.PacketRef(pkt))
+	fmt.Fprintln(stdout, "Implement only this engine-authorized repair handoff, then return control to the engine for verification.")
 	return exitOK
 }
 
