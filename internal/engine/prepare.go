@@ -15,6 +15,8 @@ import (
 	"github.com/lanternfold/prd-pr/internal/plan"
 	"github.com/lanternfold/prd-pr/internal/prd"
 	"github.com/lanternfold/prd-pr/internal/preflight"
+	"github.com/lanternfold/prd-pr/internal/reviewpack"
+	"github.com/lanternfold/prd-pr/internal/stack"
 	"github.com/lanternfold/prd-pr/internal/state"
 	"github.com/lanternfold/prd-pr/internal/subagent"
 	"github.com/lanternfold/prd-pr/internal/target"
@@ -168,6 +170,12 @@ func (e *Engine) prepareLocked(ctx context.Context, g *state.Guard, st state.Sta
 		}
 		return e.persistPrepareRefusal(g, st, root, "", "no ready phase")
 	}
+	review, decisions, det := e.materialGapReview(g, st, root, prdPath, doc, phaseID)
+	if f := review.FirstPause(); f != nil {
+		return e.pauseForFinding(g, st, root, phaseID, *f)
+	}
+	_, _ = reviewpack.Generate(root, reviewpack.Input{Doc: doc, Declared: stack.FromPRD(doc), Detection: det, Report: review, Decisions: decisions})
+
 	if n, ok := gr.Node(graph.NodeID(phaseID)); !ok || n.Status != graph.StatusRunning {
 		markPhase(gr, string(phaseID), graph.StatusRunning)
 		persistGraph(g, gr)
@@ -208,7 +216,11 @@ func (e *Engine) prepareLocked(ctx context.Context, g *state.Guard, st state.Sta
 	inv := features.Extract(doc)
 	_ = features.Persist(root, inv)
 	dec := target.Decision{Case: st.TargetCase, Path: st.LifecyclePath, Root: root, Inspected: st.InspectedExisting}
-	_ = contractx.Persist(root, contractx.FromPRD(doc, dec, e.opts.Now()))
+	contract := contractx.FromPRD(doc, dec, e.opts.Now())
+	contract.Detection = det
+	contract.Decisions = decisionLines(decisions)
+	contract.Deferred = deferredLines(review)
+	_ = contractx.Persist(root, contract)
 
 	fc := human.Forecast{}
 	if e.cfg().GitHubEnabled {

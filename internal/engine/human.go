@@ -3,8 +3,12 @@ package engine
 import (
 	"context"
 	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
 	"time"
 
+	"github.com/lanternfold/prd-pr/internal/gaps"
 	"github.com/lanternfold/prd-pr/internal/graph"
 	"github.com/lanternfold/prd-pr/internal/human"
 	"github.com/lanternfold/prd-pr/internal/notify"
@@ -180,6 +184,18 @@ func (e *Engine) Resume(ctx context.Context, root string) error {
 	if req.Kind == human.KindRuntimeFail {
 		st.CurrentState = state.StateCompleted
 	}
+	preflightFinding := isPreflightFinding(req.Reason)
+	if preflightFinding {
+		if resp, err := human.LoadResponse(root); err == nil && strings.TrimSpace(resp.Text) != "" {
+			_ = gaps.RecordDecision(root, req.Reason, resp.Text)
+		}
+		st.CurrentState = state.StatePrepared
+		if gr := loadGraph(root); gr != nil {
+			markPhase(gr, st.CurrentPhaseID, graph.StatusReady)
+			gr.Refresh()
+			persistGraph(g, gr)
+		}
+	}
 	if err := g.Save(st); err != nil {
 		return err
 	}
@@ -187,6 +203,11 @@ func (e *Engine) Resume(ctx context.Context, root string) error {
 		return err
 	}
 	unlocked = true
+	if preflightFinding {
+		_ = os.Remove(filepath.Join(root, human.ResponseRel))
+		_, err := e.Prepare(ctx, Request{ProductRoot: root, PRDOnly: true})
+		return err
+	}
 	switch req.Kind {
 	case human.KindGitHubAuth, human.KindRulesetConflict:
 		if st.CurrentState == state.StateVerified {

@@ -84,6 +84,7 @@ const (
 	EventSelfDevelopmentAuthorized = "self_development_authorized"
 	EventSelfDevelopmentRefused    = "self_development_refused"
 	EventTargetResolved            = "target_resolved"
+	EventPreflightReviewed         = "preflight_reviewed"
 	EventExistingInspected         = "existing_product_inspected"
 	EventPRReviewed                = "pr_reviewed"
 	EventPostMergeVerified         = "post_merge_verified"
