@@ -32,17 +32,17 @@ Default tests do not call paid LLM APIs or live Cursor.
 
 ## Install
 
-**Normal users (primary path).** Current published release: **[v0.1.1](https://github.com/Lanternfold/prd-pr/releases/tag/v0.1.1)**.
+**Normal users (primary path).** Current published release: **[v0.2.0](https://github.com/Lanternfold/prd-pr/releases/tag/v0.2.0)**.
 
 ```bash
-go install github.com/lanternfold/prd-pr/cmd/prdpr@v0.1.1
-prdpr version   # 0.1.1
+go install github.com/lanternfold/prd-pr/cmd/prdpr@v0.2.0
+prdpr version   # 0.2.0
 prdpr doctor
 ```
 
 `go install` puts `prdpr` in `$GOBIN` if set, otherwise `$GOPATH/bin` (default `$HOME/go/bin`). Add that directory to `PATH` if the shell cannot find `prdpr`.
 
-GitHub Release binaries are also supported. Download the artifact for your OS/architecture, verify it against `prdpr_0.1.1_checksums.txt`, and install it as `prdpr` on `PATH`. Full steps: [docs/USER_GUIDE.md](docs/USER_GUIDE.md#installation-and-setup).
+GitHub Release binaries are also supported. Download the artifact for your OS/architecture, verify it against `prdpr_0.2.0_checksums.txt`, and install it as `prdpr` on `PATH`. Full steps: [docs/USER_GUIDE.md](docs/USER_GUIDE.md#installation-and-setup).
 
 **From source (contributors / developers):**
 
@@ -54,7 +54,7 @@ cd prd-pr
 go install ./cmd/prdpr
 ```
 
-A checkout install (`go install ./cmd/prdpr`) reports version `dev`. A tagged module install (`go install github.com/lanternfold/prd-pr/cmd/prdpr@v0.1.1`) and GitHub Release binaries report `0.1.1`.
+A checkout install (`go install ./cmd/prdpr`) reports version `dev`. A tagged module install (`go install github.com/lanternfold/prd-pr/cmd/prdpr@v0.2.0`) and GitHub Release binaries report `0.2.0`.
 
 **Local contributor binary** (does not install to `PATH`):
 
@@ -70,7 +70,7 @@ See [docs/DEVELOPER_GUIDE.md](docs/DEVELOPER_GUIDE.md). The Cursor plugin does *
 
 ## Quick start
 
-1. Install so `prdpr` is on your `PATH` (released **v0.1.1** for normal users; see above).
+1. Install so `prdpr` is on your `PATH` (released **v0.2.0** for normal users; see above).
 2. Check the environment:
 
 ```bash

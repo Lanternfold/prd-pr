@@ -35,11 +35,11 @@ func (f *fakeDeps) Tags(context.Context) ([]string, error) {
 }
 func (f *fakeDeps) ApplyRelease(_ context.Context, v string, p Policy) ([]string, error) {
 	f.calls = append(f.calls, "apply:"+v)
-	return SyncVersionDocs(f.root, v, p.Docs...)
+	return SyncVersionDocs(f.root, v, p.Current, p.Docs...)
 }
 func (f *fakeDeps) ReleaseStateClean(_ context.Context, v string, p Policy) error {
 	f.calls = append(f.calls, "clean")
-	if bad := StaleVersionRefs(f.root, v, p.Docs...); len(bad) > 0 {
+	if bad := StaleVersionRefs(f.root, v, p.Current, p.Docs...); len(bad) > 0 {
 		return errors.New(strings.Join(bad, "; "))
 	}
 	return nil
@@ -182,14 +182,14 @@ func TestLegacyVersionFilePolicy(t *testing.T) {
 // TEST-018 / TEST-027 / TEST-054 / AC-034 / AC-059: docs carry the real version, no placeholders.
 func TestReleaseDocsCarryActualVersion(t *testing.T) {
 	root := policyRepo(t, tagPolicy)
-	if bad := StaleVersionRefs(root, "0.3.0"); len(bad) == 0 {
+	if bad := StaleVersionRefs(root, "0.3.0", "0.2.0"); len(bad) == 0 {
 		t.Fatal("expected stale refs before sync")
 	}
-	changed, err := SyncVersionDocs(root, "0.3.0")
+	changed, err := SyncVersionDocs(root, "0.3.0", "0.2.0")
 	if err != nil || len(changed) != 2 {
 		t.Fatalf("%v %v", changed, err)
 	}
-	if bad := StaleVersionRefs(root, "0.3.0"); len(bad) != 0 {
+	if bad := StaleVersionRefs(root, "0.3.0", "0.2.0"); len(bad) != 0 {
 		t.Fatalf("stale refs remain: %v", bad)
 	}
 	readme, _ := os.ReadFile(filepath.Join(root, "README.md"))

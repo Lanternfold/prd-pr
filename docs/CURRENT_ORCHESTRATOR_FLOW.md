@@ -14,6 +14,8 @@ The notes below were true at an earlier audit and are **corrected** where the en
 - Runtime repair still prepares a packet; `prdpr runtime` is not a fully autonomous inner restart loop.
 - After verified success the engine commits by default and attempts push/PR per [GIT_GITHUB.md](GIT_GITHUB.md).
 
+Lifecycle paths, kept distinct: **new-product bootstrap**, **existing-product continuation**, **protected orchestrator repository** (ordinary execution refused), and **authorized self-development** (explicit `SELF_DEVELOPMENT` only).
+
 ```mermaid
 flowchart TB
   A["validate-prd / contractGate"] --> R["resolve target identity"]
@@ -25,7 +27,9 @@ flowchart TB
   B --> C["graph Ready"]
   C0 --> C
   S --> C
-  C --> D["prepare packet"]
+  C --> PF["preflight review (BLOCKING / DECISION_REQUIRED pause; DEFERRED continue)"]
+  PF -->|pause| HUM
+  PF --> D["prepare packet + Execution Contract"]
   D --> E{"interactive?"}
   E -->|plugin| F["implement in current Cursor session"]
   E -->|prdpr phase| G["cursor-agent inner RunPhase"]
@@ -33,8 +37,11 @@ flowchart TB
   G --> H
   H -->|fail| I["review / repair ≤3 / human"]
   I --> H
-  H -->|verified| J["commit / push / maybe PR"]
-  J --> K{"AllCompleted?"}
+  H -->|verified| J["commit / push / PR"]
+  J --> RV{"agent PR review"}
+  RV -->|CHANGES_REQUIRED| I
+  RV -->|HUMAN_REVIEW| HUM
+  RV -->|APPROVED| K{"AllCompleted?"}
   K -->|no headless| C
   K -->|no plugin| D
   K -->|yes| L["runtime"]

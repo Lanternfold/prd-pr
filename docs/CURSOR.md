@@ -79,7 +79,7 @@ Pinned mechanism (code): `internal/cursor.PinnedMechanism`.
 
 V0 is local load, not Cursor Marketplace (Marketplace remains **PLANNED**).
 
-1. Install released `prdpr` **v0.1.1** on `PATH` ([USER_GUIDE.md](USER_GUIDE.md#installation-and-setup)). `prdpr version` should print `0.1.1`.
+1. Install released `prdpr` **v0.2.0** on `PATH` ([USER_GUIDE.md](USER_GUIDE.md#installation-and-setup)). `prdpr version` should print `0.2.0`.
 2. Copy `prdpr-cursor/` to `~/.cursor/plugins/local/prdpr` (copy, not a symlink to a tree outside that directory — Cursor may ignore those symlinks).
 3. Reload the Cursor window if required. Enable the plugin in **Customize** if needed.
 4. Run `/prdpr` in a product workspace (or a folder with `PRD.md`).

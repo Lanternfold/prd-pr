@@ -112,7 +112,7 @@ func (g *GitDeps) ApplyRelease(ctx context.Context, version string, p Policy) ([
 		}
 		changed = append(changed, "VERSION")
 	}
-	docs, err := SyncVersionDocs(g.worktree, version, p.Docs...)
+	docs, err := SyncVersionDocs(g.worktree, version, p.Current, p.Docs...)
 	if err != nil {
 		return nil, err
 	}
@@ -131,7 +131,7 @@ func (g *GitDeps) ApplyRelease(ctx context.Context, version string, p Policy) ([
 }
 
 func (g *GitDeps) ReleaseStateClean(ctx context.Context, version string, p Policy) error {
-	if bad := StaleVersionRefs(g.worktree, version, p.Docs...); len(bad) > 0 {
+	if bad := StaleVersionRefs(g.worktree, version, p.Current, p.Docs...); len(bad) > 0 {
 		return errors.New(strings.Join(bad, "; "))
 	}
 	out, err := g.run(ctx, g.worktree, "git", "status", "--porcelain")

@@ -16,7 +16,7 @@ Related: [USER_GUIDE.md](USER_GUIDE.md), [FLOW.md](FLOW.md), [CURSOR.md](CURSOR.
 
 Same as `prdpr bootstrap`.
 
-**What it does:** Contract-validates the PRD, resolves the intended product/repository, bootstraps a new Studio project or continues an existing intended product, then prepares the next READY phase. Does not invoke a coding worker. Ordinary execution against the `prd-pr` orchestrator repository is refused; explicit `SELF_DEVELOPMENT` uses the dedicated path.
+**What it does:** Contract-validates the PRD, resolves the intended product/repository, bootstraps a new Studio project or continues an existing intended product, then prepares the next READY phase. Does not invoke a coding worker. The four lifecycle paths are distinct: new-product bootstrap, existing-product continuation, protected orchestrator repository (ordinary execution against `prd-pr` is refused), and authorized self-development (explicit `SELF_DEVELOPMENT` uses the dedicated path). Before implementation a conservative preflight review may pause for a missing input or a material decision.
 
 **When to use it:** First entry from a PRD path.
 
@@ -44,7 +44,7 @@ Same as `prdpr bootstrap`.
 
 ## `prdpr version`
 
-**What it does:** Prints the binary version. Checkout builds (`go build`, `go install ./cmd/prdpr`) print `dev`. A tagged module install (`go install github.com/lanternfold/prd-pr/cmd/prdpr@v0.1.1`) prints `0.1.1` from Go module build info. GitHub Release binaries inject the tag version via `-X github.com/lanternfold/prd-pr/internal/cli.Version=<version>`. `prdpr --version` is the same command.
+**What it does:** Prints the binary version. Checkout builds (`go build`, `go install ./cmd/prdpr`) print `dev`. A tagged module install (`go install github.com/lanternfold/prd-pr/cmd/prdpr@v0.2.0`) prints `0.2.0` from Go module build info. GitHub Release binaries inject the tag version via `-X github.com/lanternfold/prd-pr/internal/cli.Version=<version>`. `prdpr --version` is the same command.
 
 **When to use it:** Support / install checks.
 
@@ -314,7 +314,7 @@ Ordinary execution against the PRD→PR orchestrator repository is refused. `--s
 
 ## `prdpr resume [directory]`
 
-**What it does:** Continues after a recorded response. GitHub auth/ruleset: reconcile or prepare. Runtime fail: start runtime again. Manual AC confirmed: verify. Otherwise leaves a resumable failed/waiting state for the next verify/repair.
+**What it does:** Continues after a recorded response. Preflight findings (missing input or decision): records the answer in `.project/decisions.json`, releases the phase and prepares again. GitHub auth/ruleset: reconcile or prepare. Runtime fail: start runtime again. Manual AC confirmed: verify. Otherwise leaves a resumable failed/waiting state for the next verify/repair.
 
 **When to use it:** After `feedback`.
 
@@ -335,6 +335,34 @@ Ordinary execution against the PRD→PR orchestrator repository is refused. `--s
 **What happens next:** Choose `prepare`, `verify`, `resume`, or `runtime` from the state.
 
 **Related architecture:** [FLOW.md](FLOW.md)
+
+---
+
+<a id="features"></a>
+
+## `prdpr features [--json] [directory]`
+
+**What it does:** Prints the feature completion report from `.project/features.json`: each product-level feature with its requirements, acceptance criteria, whether it is implemented and whether it is verified. A feature is `VERIFIED` only when all its linked acceptance criteria passed.
+
+**When to use it:** After `prepare` or at project completion.
+
+**What happens next:** Continue unverified features with `phase` or the plugin loop.
+
+**Related architecture:** [USER_GUIDE.md](USER_GUIDE.md#feature-report)
+
+---
+
+<a id="release"></a>
+
+## `prdpr release --self-development [--dry-run] [--json] [directory]`
+
+**What it does:** Self-releases the `prd-pr` orchestrator after a merged self-development PR, in this order: merge check, post-merge verification of the default branch, version from `.prdpr/release.json`, release docs update, consistency check, tag publish, local install with the detected method, and exact `prdpr --version` match. Refused without `--self-development` or outside the orchestrator repository. Target products never update local `prdpr`.
+
+**When to use it:** After a self-development PR is merged. Use `--dry-run` first to see the next version.
+
+**What happens next:** The tag workflow publishes the GitHub Release; the command prints the update command it used.
+
+**Related architecture:** [USER_GUIDE.md](USER_GUIDE.md#releasing-prd-pr-self-release)
 
 ---
 

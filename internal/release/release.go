@@ -275,21 +275,29 @@ func ApplyVersion(root, next string) error {
 var reInstallRef = regexp.MustCompile(`(github\.com/lanternfold/prd-pr/cmd/prdpr@)v\d+\.\d+\.\d+`)
 var reReportsVersion = regexp.MustCompile("(report `?)\\d+\\.\\d+\\.\\d+(`?)")
 
-// SyncVersionDocs replaces version placeholders and stale explicit release
-// versions in release documentation (REQ-025, REQ-053). It returns the files changed.
-func SyncVersionDocs(root, version string, docs ...string) ([]string, error) {
+// SyncVersionDocs replaces version placeholders and explicit references to the
+// previous release with the new version in release documentation (REQ-025,
+// REQ-053). previous may be empty. It returns the files changed.
+func SyncVersionDocs(root, version, previous string, docs ...string) ([]string, error) {
 	version = strings.TrimPrefix(strings.TrimSpace(version), "v")
+	previous = strings.TrimPrefix(strings.TrimSpace(previous), "v")
 	if version == "" {
 		return nil, fmt.Errorf("empty version")
 	}
 	if len(docs) == 0 {
-		docs = []string{"README.md", "docs/USER_GUIDE.md"}
+		docs = DefaultDocs
 	}
-	replacer := strings.NewReplacer(
-		"@<version>", "@v"+version,
-		"@<released-version>", "@v"+version,
-		"`<version>`", "`"+version+"`",
-	)
+	pairs := []string{
+		"@<version>", "@v" + version,
+		"@<released-version>", "@v" + version,
+		"`<version>`", "`" + version + "`",
+	}
+	if previous != "" && previous != version {
+		for _, f := range versionForms {
+			pairs = append(pairs, fmt.Sprintf(f, previous), fmt.Sprintf(f, version))
+		}
+	}
+	replacer := strings.NewReplacer(pairs...)
 	var changed []string
 	for _, rel := range docs {
 		p := filepath.Join(root, filepath.FromSlash(rel))
@@ -310,11 +318,19 @@ func SyncVersionDocs(root, version string, docs ...string) ([]string, error) {
 	return changed, nil
 }
 
-// StaleVersionRefs reports placeholders or other versions left in docs (AC-034, AC-059).
-func StaleVersionRefs(root, version string, docs ...string) []string {
+// DefaultDocs are the release documents when the policy names none.
+var DefaultDocs = []string{"README.md", "docs/USER_GUIDE.md"}
+
+// versionForms are the explicit ways a release version appears in docs.
+var versionForms = []string{"v%s", "_%s_", "`%s`", "# %s", "Version=%s", "build-release.sh %s"}
+
+// StaleVersionRefs reports placeholders, other install versions, or mentions
+// of the previous release left in docs (AC-034, AC-059). previous may be empty.
+func StaleVersionRefs(root, version, previous string, docs ...string) []string {
 	version = strings.TrimPrefix(version, "v")
+	previous = strings.TrimPrefix(previous, "v")
 	if len(docs) == 0 {
-		docs = []string{"README.md", "docs/USER_GUIDE.md"}
+		docs = DefaultDocs
 	}
 	var bad []string
 	for _, rel := range docs {
@@ -329,6 +345,14 @@ func StaleVersionRefs(root, version string, docs ...string) []string {
 		for _, m := range reInstallRef.FindAllString(s, -1) {
 			if !strings.HasSuffix(m, "@v"+version) {
 				bad = append(bad, rel+": "+m)
+			}
+		}
+		if previous != "" && previous != version {
+			for _, f := range versionForms {
+				if strings.Contains(s, fmt.Sprintf(f, previous)) {
+					bad = append(bad, rel+": still mentions "+fmt.Sprintf(f, previous))
+					break
+				}
 			}
 		}
 	}
