@@ -54,6 +54,7 @@ Commands:
   resume       Resume after human input
   status       Show persisted project state
   features     Show the feature completion report
+  release      Self-release prd-pr after a verified merge (SELF_DEVELOPMENT)
 
 Documentation:
   User guide:     ` + DocsURL + `/USER_GUIDE.md
@@ -128,6 +129,8 @@ func Main(args []string, stdout, stderr io.Writer, rt Runtime) int {
 		return runStatus(args[2:], stdout, stderr)
 	case "features":
 		return runFeatures(args[2:], stdout, stderr)
+	case "release":
+		return runRelease(args[2:], stdout, stderr)
 	default:
 		if looksLikePRDPath(cmd) {
 			return runBootstrap(args[1:], stdout, stderr, rt)

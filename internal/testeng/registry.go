@@ -91,3 +91,14 @@ func declaredFor(root string) stack.Declared {
 	}
 	return c.StackDecl
 }
+
+// ProjectChecks returns the registered project-level checks for root, used by
+// post-merge verification of the default branch.
+func ProjectChecks(root string) (string, []Check) {
+	det := stack.Detect(root, declaredFor(root))
+	v, ok := lookupVerifier(det.Kind)
+	if !ok {
+		return det.Kind, nil
+	}
+	return det.Kind, v(det)
+}
