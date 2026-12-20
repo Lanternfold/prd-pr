@@ -28,7 +28,7 @@ const (
 	RelJSON = ".project/features.json"
 	RelMD   = ".project/FEATURES.md"
 
-	maxFeatures = 8
+	maxFeatures = 12
 )
 
 type Feature struct {
