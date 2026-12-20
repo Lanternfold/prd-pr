@@ -8,22 +8,25 @@ import (
 
 	"github.com/lanternfold/prd-pr/internal/prd"
 	"github.com/lanternfold/prd-pr/internal/redact"
+	"github.com/lanternfold/prd-pr/internal/stack"
 	"github.com/lanternfold/prd-pr/internal/target"
 )
 
 const Rel = ".project/execution_contract.json"
 
 type Contract struct {
-	SchemaVersion   int               `json:"schema_version"`
-	RecordedAt      string            `json:"recorded_at"`
-	LifecyclePath   string            `json:"lifecycle_path"`
-	TargetCase      string            `json:"target_case"`
-	ProductRoot     string            `json:"product_root"`
-	Stack           map[string]string `json:"stack,omitempty"`
-	Delivery        map[string]string `json:"delivery,omitempty"`
-	Deferred        []string          `json:"deferred,omitempty"`
-	Decisions       []string          `json:"decisions,omitempty"`
-	InspectedExisting bool            `json:"inspected_existing"`
+	SchemaVersion     int               `json:"schema_version"`
+	RecordedAt        string            `json:"recorded_at"`
+	LifecyclePath     string            `json:"lifecycle_path"`
+	TargetCase        string            `json:"target_case"`
+	ProductRoot       string            `json:"product_root"`
+	Stack             map[string]string `json:"stack,omitempty"`
+	StackDecl         stack.Declared    `json:"stack_declared"`
+	Detection         stack.Detection   `json:"stack_detection"`
+	Delivery          map[string]string `json:"delivery,omitempty"`
+	Deferred          []string          `json:"deferred,omitempty"`
+	Decisions         []string          `json:"decisions,omitempty"`
+	InspectedExisting bool              `json:"inspected_existing"`
 }
 
 func FromPRD(doc *prd.Document, dec target.Decision, now time.Time) Contract {
@@ -35,7 +38,11 @@ func FromPRD(doc *prd.Document, dec target.Decision, now time.Time) Contract {
 		ProductRoot:       dec.Root,
 		InspectedExisting: dec.Inspected,
 		Stack:             map[string]string{},
+		StackDecl:         stack.FromPRD(doc),
 		Delivery:          map[string]string{},
+	}
+	if dec.Root != "" {
+		c.Detection = stack.Detect(dec.Root, c.StackDecl)
 	}
 	if doc != nil {
 		for _, s := range doc.Sections {

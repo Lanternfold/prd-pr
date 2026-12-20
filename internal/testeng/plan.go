@@ -9,6 +9,7 @@ import (
 	"unicode"
 
 	"github.com/lanternfold/prd-pr/internal/packet"
+	"github.com/lanternfold/prd-pr/internal/stack"
 )
 
 var (
@@ -31,37 +32,13 @@ func BuildPlan(root string, pkt packet.Packet) Plan {
 		TaskID:      pkt.TaskID,
 		PhaseID:     pkt.PhaseID,
 	}
-	kind, mgr, script := detectProject(root)
-	p.Kind = kind
-	switch kind {
-	case kindGo:
-		p.Checks = append(p.Checks, Check{
-			ID:       "go.test",
-			Kind:     KindGoTest,
-			Name:     "go test ./...",
-			Required: true,
-			Command:  Command{Program: "go", Args: []string{"test", "./..."}},
-		})
-	case kindNode, kindBrowser:
-		if script == "" {
-			p.Checks = append(p.Checks, Check{
-				ID:       "node.test",
-				Kind:     KindNpmTest,
-				Name:     "declared verification command",
-				Required: true,
-				Detail:   "no test script declared",
-			})
-		} else {
-			p.Checks = append(p.Checks, Check{
-				ID:       "node.test",
-				Kind:     KindNpmTest,
-				Name:     mgr + " test",
-				Required: true,
-				Command:  Command{Program: mgr, Args: []string{"test"}},
-			})
-		}
-	default:
-		p.Kind = "unsupported"
+	det := stack.Detect(root, declaredFor(root))
+	p.Kind = det.Kind
+	p.Conflicts = det.Conflicts
+	if v, ok := lookupVerifier(det.Kind); ok {
+		p.Checks = append(p.Checks, v(det)...)
+	} else {
+		p.Kind = stack.KindUnsupported
 	}
 
 	for i, t := range pkt.TestExpectations {
@@ -143,32 +120,6 @@ func acceptanceCheck(id, prefix, text, projectKind string) Check {
 		return Check{ID: id, Kind: KindGoSymbol, Name: prefix + ": Go symbol " + m[1], Required: true, Detail: m[1]}
 	}
 	return Check{ID: id, Kind: KindAcceptance, Name: prefix + ": " + clip(text, 80), Required: true, Detail: text}
-}
-
-func detectProject(root string) (kind, manager, testScript string) {
-	if hasGoMod(root) {
-		return kindGo, "go", "test"
-	}
-	pkg := filepath.Join(root, "package.json")
-	data, err := os.ReadFile(pkg)
-	if err != nil {
-		return "unsupported", "", ""
-	}
-	kind = kindNode
-	low := strings.ToLower(string(data))
-	if strings.Contains(low, "vite") || strings.Contains(low, "react") || strings.Contains(low, `"vue"`) {
-		kind = kindBrowser
-	}
-	manager = "npm"
-	if _, err := os.Stat(filepath.Join(root, "pnpm-lock.yaml")); err == nil {
-		manager = "pnpm"
-	} else if _, err := os.Stat(filepath.Join(root, "yarn.lock")); err == nil {
-		manager = "yarn"
-	}
-	if strings.Contains(low, `"test"`) {
-		testScript = "test"
-	}
-	return kind, manager, testScript
 }
 
 func hasGoMod(root string) bool {
