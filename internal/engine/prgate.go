@@ -4,8 +4,11 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/lanternfold/prd-pr/internal/diagnose"
+	"github.com/lanternfold/prd-pr/internal/docsync"
 	"github.com/lanternfold/prd-pr/internal/human"
 	"github.com/lanternfold/prd-pr/internal/prreview"
+	"github.com/lanternfold/prd-pr/internal/review"
 	"github.com/lanternfold/prd-pr/internal/state"
 )
 
@@ -24,7 +27,10 @@ func (e *Engine) reviewPRLocked(ctx context.Context, g *state.Guard, st state.St
 			pkt = p
 		}
 	}
-	res := prreview.Review(ctx, prreview.Input{Packet: pkt}, e.opts.LLM)
+	v := loadVerification(root)
+	changed := append(append([]string{}, v.ChangedFiles...), v.UntrackedFiles...)
+	docs := docsync.Check(root, changed)
+	res := prreview.Review(ctx, prreview.BuildInput(pkt, changed, docs.Missing), e.opts.LLM)
 	st.Repository.ReviewIterations++
 	st.Repository.AgentReview = res.Decision
 	st.Repository.AgentReviewReason = res.Reason
@@ -38,6 +44,8 @@ func (e *Engine) reviewPRLocked(ctx context.Context, g *state.Guard, st state.St
 		}
 		_, _ = e.requestHumanLocked(g, st, root, h)
 		st.CurrentState = state.StateWaitingForHuman
+	} else if res.Decision == prreview.ChangesRequired {
+		st = e.returnToImplementationLocked(g, st, root, res.Reason)
 	}
 	_ = g.AppendEvent(state.Event{
 		Kind:    state.KindResult,
@@ -49,4 +57,34 @@ func (e *Engine) reviewPRLocked(ctx context.Context, g *state.Guard, st state.St
 		}),
 	})
 	return st
+}
+
+// returnToImplementationLocked sends CHANGES_REQUIRED back to implementation as
+// a bounded repair attempt. After the repair is verified, committed and pushed,
+// the PR is updated, checks rerun and the PR is reviewed again (REQ-036).
+func (e *Engine) returnToImplementationLocked(g *state.Guard, st state.State, root, reason string) state.State {
+	rev := review.Result{
+		SchemaVersion: 1,
+		Repair:        true,
+		Diagnosis: diagnose.Report{
+			Actionable:      true,
+			Classification:  "pr_review_changes_required",
+			Origin:          diagnose.OriginLocalPhase,
+			Summary:         "PR review requires changes: " + reason,
+			ConsumesAttempt: true,
+			Confidence:      0.9,
+		},
+	}
+	if _, err := e.prepareRepairLocked(g, st, root, rev); err != nil {
+		st2, _ := g.Load()
+		return st2
+	}
+	st2, err := g.Load()
+	if err != nil {
+		st.CurrentState = state.StateRepairing
+		return st
+	}
+	st2.Repository = st.Repository
+	_ = g.Save(st2)
+	return st2
 }
