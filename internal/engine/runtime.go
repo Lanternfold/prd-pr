@@ -3,7 +3,6 @@ package engine
 import (
 	"context"
 	"fmt"
-	"path/filepath"
 	"strings"
 
 	"github.com/lanternfold/prd-pr/internal/apprun"
@@ -238,7 +237,7 @@ func (e *Engine) prepareRuntimeRepairLocked(g *state.Guard, st state.State, root
 	if err != nil {
 		return repair.Packet{}, err
 	}
-	rel := filepath.ToSlash(filepath.Join(packetsDir, fmt.Sprintf("repair_%s_%d.json", inc.ID, rp.Attempt)))
+	rel := repair.PacketRef(rp)
 	if err := g.WriteFile(rel, data); err != nil {
 		return repair.Packet{}, err
 	}

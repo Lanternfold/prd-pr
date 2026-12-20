@@ -306,3 +306,10 @@ func itoa(i int) string {
 	}
 	return string(d[n:])
 }
+
+func TestNumberedGoalsAreParsed(t *testing.T) {
+	doc := Parse("PRD.md", "# PRD: X\n\n# Goals\n\n1. Ship notes\n2) Export notes\n\n# Non-Goals\n\n1. Sync\n")
+	if len(doc.Goals) != 2 || doc.Goals[1] != "Export notes" || len(doc.NonGoals) != 1 {
+		t.Fatalf("goals=%v non-goals=%v", doc.Goals, doc.NonGoals)
+	}
+}

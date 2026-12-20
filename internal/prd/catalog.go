@@ -96,6 +96,9 @@ var sectionCatalog = map[string]catalogEntry{
 	"ultimate success criteria":   {Key: "ultimate_success_criteria", Required: false},
 	"final principle":             {Key: "final_principle", Required: false},
 	"technical stack":             {Key: "technical_stack", Required: false},
+	"stack":                       {Key: "technical_stack", Required: false},
+	"delivery policy":             {Key: "delivery", Required: false},
+	"delivery":                    {Key: "delivery", Required: false},
 	"security":                    {Key: "security", Required: false},
 }
 

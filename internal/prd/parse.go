@@ -274,9 +274,9 @@ func extractFromSections(doc *Document) {
 		sec := &doc.Sections[i]
 		switch sec.Key {
 		case "goals":
-			doc.Goals = append(doc.Goals, listItems(sec.Body)...)
+			doc.Goals = append(doc.Goals, goalItems(sec.Body)...)
 		case "non_goals":
-			doc.NonGoals = append(doc.NonGoals, listItems(sec.Body)...)
+			doc.NonGoals = append(doc.NonGoals, goalItems(sec.Body)...)
 		case "design_planning", "design_review":
 			doc.Design.Present = true
 			if doc.Design.Summary == "" {
@@ -305,6 +305,24 @@ func extractFromSections(doc *Document) {
 		extractIDItems(doc, sec)
 		extractPhases(doc, sec)
 	}
+}
+
+var reNumberedItem = regexp.MustCompile(`^\d+[.)]\s+(.+)$`)
+
+// goalItems accepts bulleted and numbered lists, since goals are often ordered.
+func goalItems(body string) []string {
+	out := listItems(body)
+	if len(out) > 0 {
+		return out
+	}
+	for _, line := range strings.Split(body, "\n") {
+		if m := reNumberedItem.FindStringSubmatch(strings.TrimSpace(line)); m != nil {
+			if text := strings.TrimSpace(m[1]); text != "" {
+				out = append(out, text)
+			}
+		}
+	}
+	return out
 }
 
 func listItems(body string) []string {

@@ -20,7 +20,7 @@ func TestEvaluateMergeGates(t *testing.T) {
 	cfg.GitHubEnabled = true
 	cfg.AutoMergeEnabled = true
 	cfg.RequireApproval = true
-	st := state.State{CurrentState: state.StateCompleted, Repository: state.Repository{FeatureBranch: "prdpr/p", BaseBranch: "main", PRNumber: "1"}}
+	st := state.State{CurrentState: state.StateCompleted, Repository: state.Repository{FeatureBranch: "prdpr/p", BaseBranch: "main", PRNumber: "1", AgentReview: state.AgentReviewApproved}}
 	ex := engine.Execution{VerifiedSuccess: true}
 	pr := vcs.PR{Number: "1", State: "open", Head: "prdpr/p", Base: "main", Mergeable: "MERGEABLE", ReviewDecision: "APPROVED"}
 	pass := ci.Report{Status: ci.StatusPassing}

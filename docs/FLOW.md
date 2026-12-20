@@ -17,7 +17,11 @@ semantic completeness             PARTIAL (only if LLM adapter ≠ None)
  ↓
 human clarification when required IMPLEMENTED
  ↓
-Studio/project bootstrap          IMPLEMENTED
+resolve target identity           IMPLEMENTED (bootstrap vs continue vs orchestrator vs human)
+ ↓
+Studio/project bootstrap          IMPLEMENTED when the target does not exist
+ ↓
+existing-product continuation     IMPLEMENTED when the intended repository already exists
  ↓
 Git/GitHub bootstrap              IMPLEMENTED local Git; GitHub PARTIAL (off by default)
  ↓

@@ -13,11 +13,12 @@ The Go engine is the source of truth. Cursor is an implementation actor. Cursor 
 ```text
 PRD path
 → validate
-→ determine project
-→ bootstrap
+→ resolve intended product
+→ bootstrap if missing, or continue if it exists
 → graph
 → implement
 → verify
+→ PR / review / merge
 → repair
 → deliver
 → runtime
@@ -31,7 +32,17 @@ Default tests do not call paid LLM APIs or live Cursor.
 
 ## Install
 
-**Released binaries (normal users).** Current published release: **[v0.1.1](https://github.com/Lanternfold/prd-pr/releases/tag/v0.1.1)**. Download the artifact for your OS and architecture, verify it against `prdpr_0.1.1_checksums.txt`, install it as `prdpr` on your `PATH`, then run `prdpr version` (expect `0.1.1`) and `prdpr doctor`. Full steps: [docs/USER_GUIDE.md](docs/USER_GUIDE.md#installation-and-setup).
+**Normal users (primary path).** Current published release: **[v0.2.0](https://github.com/Lanternfold/prd-pr/releases/tag/v0.2.0)**.
+
+```bash
+go install github.com/lanternfold/prd-pr/cmd/prdpr@v0.2.0
+prdpr version   # 0.2.0
+prdpr doctor
+```
+
+`go install` puts `prdpr` in `$GOBIN` if set, otherwise `$GOPATH/bin` (default `$HOME/go/bin`). Add that directory to `PATH` if the shell cannot find `prdpr`.
+
+GitHub Release binaries are also supported. Download the artifact for your OS/architecture, verify it against `prdpr_0.2.0_checksums.txt`, and install it as `prdpr` on `PATH`. Full steps: [docs/USER_GUIDE.md](docs/USER_GUIDE.md#installation-and-setup).
 
 **From source (contributors / developers):**
 
@@ -43,7 +54,7 @@ cd prd-pr
 go install ./cmd/prdpr
 ```
 
-`go install` puts the `prdpr` binary in `$GOBIN` if set, otherwise `$GOPATH/bin`, which defaults to `$HOME/go/bin`. If the shell cannot find `prdpr`, add that directory to `PATH`. A checkout install (`go install ./cmd/prdpr`) reports version `dev`. A tagged module install (`go install github.com/lanternfold/prd-pr/cmd/prdpr@v0.1.1`) and GitHub Release binaries report `0.1.1`.
+A checkout install (`go install ./cmd/prdpr`) reports version `dev`. A tagged module install (`go install github.com/lanternfold/prd-pr/cmd/prdpr@v0.2.0`) and GitHub Release binaries report `0.2.0`.
 
 **Local contributor binary** (does not install to `PATH`):
 
@@ -59,7 +70,7 @@ See [docs/DEVELOPER_GUIDE.md](docs/DEVELOPER_GUIDE.md). The Cursor plugin does *
 
 ## Quick start
 
-1. Install so `prdpr` is on your `PATH` (released **v0.1.1** for normal users; see above).
+1. Install so `prdpr` is on your `PATH` (released **v0.2.0** for normal users; see above).
 2. Check the environment:
 
 ```bash
@@ -75,7 +86,16 @@ prdpr doctor
 prdpr path/to/PRD.md
 ```
 
-That is the intended entry point: a **PRD path**. The engine contract-validates the PRD as part of this command, places a Studio project when needed, then prepares the next READY phase.
+That is the intended entry point: a **PRD path**. The engine contract-validates the PRD, resolves the intended product/repository, bootstraps a Studio project when the target does not exist, or **continues** an existing intended product. It then prepares the next READY phase.
+
+`/prdpr` and `prdpr prepare` do not refuse solely because a repository already exists. They distinguish:
+
+- **new product bootstrap** — target does not exist; create it, then continue the pipeline
+- **existing product continuation** — inspect current state, apply the PRD as an update, do not create a second project
+- **protected orchestrator repository** — ordinary execution against `prd-pr` is refused
+- **explicitly authorized self-development** — `Execution mode: SELF_DEVELOPMENT` plus `--self-development` uses the dedicated path
+
+If target identity is ambiguous or the existing repository does not match the PRD, the engine asks a human instead of guessing.
 
 Optional explicit validation (no project mutation; useful when authoring or debugging a PRD):
 

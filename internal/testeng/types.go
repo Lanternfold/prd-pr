@@ -11,36 +11,38 @@ import (
 )
 
 const (
-	SchemaVersion = 1
-	MaxLogBytes   = 64 * 1024
+	SchemaVersion  = 1
+	MaxLogBytes    = 64 * 1024
 	DefaultTimeout = 2 * time.Minute
 )
 
 // Overall status values.
 const (
-	StatusVerified               = "VERIFIED"
-	StatusFailed                 = "FAILED"
-	StatusIncomplete             = "VERIFICATION_INCOMPLETE"
-	StatusTimeout                = "TEST_TIMEOUT"
-	StatusUnsupported            = "UNSUPPORTED_PROJECT"
-	StatusInfrastructure         = "INFRASTRUCTURE_ERROR"
-	StatusManual                 = "MANUAL_VERIFICATION_REQUIRED"
+	StatusVerified       = "VERIFIED"
+	StatusFailed         = "FAILED"
+	StatusIncomplete     = "VERIFICATION_INCOMPLETE"
+	StatusTimeout        = "TEST_TIMEOUT"
+	StatusUnsupported    = "UNSUPPORTED_PROJECT"
+	StatusBlocked        = "VERIFICATION_BLOCKED"
+	StatusInfrastructure = "INFRASTRUCTURE_ERROR"
+	StatusManual         = "MANUAL_VERIFICATION_REQUIRED"
 )
 
 // Check outcomes.
 const (
-	OutcomePass     = "PASS"
-	OutcomeFail     = "FAIL"
-	OutcomeTimeout  = "TIMEOUT"
-	OutcomeSkip     = "SKIP"
-	OutcomeManual   = "MANUAL_VERIFICATION_REQUIRED"
-	OutcomeError    = "ERROR"
-	OutcomeCovered  = "COVERED_BY_PROJECT_TESTS"
-	OutcomeIgnored  = "IGNORED"
+	OutcomePass    = "PASS"
+	OutcomeFail    = "FAIL"
+	OutcomeTimeout = "TIMEOUT"
+	OutcomeSkip    = "SKIP"
+	OutcomeManual  = "MANUAL_VERIFICATION_REQUIRED"
+	OutcomeError   = "ERROR"
+	OutcomeCovered = "COVERED_BY_PROJECT_TESTS"
+	OutcomeIgnored = "IGNORED"
 )
 
 const (
 	KindGoTest     = "go_test"
+	KindNpmTest    = "npm_test"
 	KindTestID     = "test_id"
 	KindAcceptance = "acceptance"
 	KindFileExists = "file_exists"
@@ -95,11 +97,11 @@ func (o Options) git() *vcs.Client {
 
 // Request is one independent verification of a prepared packet.
 type Request struct {
-	ProductRoot string
-	Packet      packet.Packet
-	RunID       string
-	TaskID      string
-	PhaseID     string
+	ProductRoot     string
+	Packet          packet.Packet
+	RunID           string
+	TaskID          string
+	PhaseID         string
 	BaselineSHA     string
 	Jail            *fsguard.Jail
 	ManualConfirmed bool
@@ -113,51 +115,52 @@ type Command struct {
 
 // Check is one planned or executed verification step.
 type Check struct {
-	ID       string  `json:"id"`
-	Kind     string  `json:"kind"`
-	Name     string  `json:"name"`
-	Required bool    `json:"required"`
-	Command  Command `json:"command,omitempty"`
-	Outcome  string  `json:"outcome,omitempty"`
-	Detail   string  `json:"detail,omitempty"`
-	ExitCode int     `json:"exit_code,omitempty"`
-	DurationMS int64 `json:"duration_ms,omitempty"`
-	StdoutRef  string `json:"stdout_ref,omitempty"`
-	StderrRef  string `json:"stderr_ref,omitempty"`
-	Stdout     string `json:"-"`
-	Stderr     string `json:"-"`
+	ID         string  `json:"id"`
+	Kind       string  `json:"kind"`
+	Name       string  `json:"name"`
+	Required   bool    `json:"required"`
+	Command    Command `json:"command,omitempty"`
+	Outcome    string  `json:"outcome,omitempty"`
+	Detail     string  `json:"detail,omitempty"`
+	ExitCode   int     `json:"exit_code,omitempty"`
+	DurationMS int64   `json:"duration_ms,omitempty"`
+	StdoutRef  string  `json:"stdout_ref,omitempty"`
+	StderrRef  string  `json:"stderr_ref,omitempty"`
+	Stdout     string  `json:"-"`
+	Stderr     string  `json:"-"`
 }
 
 // Plan is the deterministic verification plan. It does not execute tests.
 type Plan struct {
-	ProjectRoot string  `json:"project_root"`
-	TaskID      string  `json:"task_id"`
-	PhaseID     string  `json:"phase_id"`
-	Kind        string  `json:"project_kind"`
-	Checks      []Check `json:"checks"`
+	ProjectRoot string   `json:"project_root"`
+	TaskID      string   `json:"task_id"`
+	PhaseID     string   `json:"phase_id"`
+	Kind        string   `json:"project_kind"`
+	Conflicts   []string `json:"stack_conflicts,omitempty"`
+	Checks      []Check  `json:"checks"`
 }
 
 // Result is independent of worker_claimed_success.
 type Result struct {
-	SchemaVersion                      int           `json:"schema_version"`
-	Status                             string        `json:"status"`
-	RunID                              string        `json:"run_id,omitempty"`
-	TaskID                             string        `json:"task_id,omitempty"`
-	PhaseID                            string        `json:"phase_id,omitempty"`
-	Timestamp                          string        `json:"timestamp"`
-	BaselineSHA                        string        `json:"baseline_sha,omitempty"`
-	HeadSHA                            string        `json:"head_sha,omitempty"`
-	ChangedFiles                       []string      `json:"changed_files,omitempty"`
-	UntrackedFiles                     []string      `json:"untracked_files,omitempty"`
-	DeletedFiles                       []string      `json:"deleted_files,omitempty"`
-	Plan                               Plan          `json:"plan"`
-	Checks                             []Check       `json:"checks"`
-	Failures                           []string      `json:"failures,omitempty"`
-	TestsPass                          bool          `json:"tests_pass"`
-	AllVerifiableAcceptanceCriteriaPass bool         `json:"all_verifiable_acceptance_criteria_pass"`
-	ManualVerificationRequired         bool          `json:"manual_verification_required"`
-	VerifiedSuccess                    bool          `json:"verified_success"`
-	Reason                             string        `json:"reason,omitempty"`
+	SchemaVersion                       int      `json:"schema_version"`
+	Status                              string   `json:"status"`
+	RunID                               string   `json:"run_id,omitempty"`
+	TaskID                              string   `json:"task_id,omitempty"`
+	PhaseID                             string   `json:"phase_id,omitempty"`
+	Timestamp                           string   `json:"timestamp"`
+	BaselineSHA                         string   `json:"baseline_sha,omitempty"`
+	HeadSHA                             string   `json:"head_sha,omitempty"`
+	ChangedFiles                        []string `json:"changed_files,omitempty"`
+	UntrackedFiles                      []string `json:"untracked_files,omitempty"`
+	DeletedFiles                        []string `json:"deleted_files,omitempty"`
+	Plan                                Plan     `json:"plan"`
+	Checks                              []Check  `json:"checks"`
+	Failures                            []string `json:"failures,omitempty"`
+	TestsPass                           bool     `json:"tests_pass"`
+	AllVerifiableAcceptanceCriteriaPass bool     `json:"all_verifiable_acceptance_criteria_pass"`
+	ManualVerificationRequired          bool     `json:"manual_verification_required"`
+	VerifiedSuccess                     bool     `json:"verified_success"`
+	Reason                              string   `json:"reason,omitempty"`
 }
 
 type Engine struct {
