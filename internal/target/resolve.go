@@ -16,10 +16,10 @@ const (
 	CaseOrchestrator     = "orchestrator"
 	CaseAmbiguous        = "ambiguous"
 
-	PathBootstrap   = "bootstrap"
-	PathContinue    = "continue"
-	PathSelfDev     = "self_development"
-	PathRefused     = "refused"
+	PathBootstrap = "bootstrap"
+	PathContinue  = "continue"
+	PathSelfDev   = "self_development"
+	PathRefused   = "refused"
 
 	OrchestratorModule = "github.com/lanternfold/prd-pr"
 )

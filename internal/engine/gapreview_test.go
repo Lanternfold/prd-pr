@@ -109,7 +109,6 @@ func TestDecisionAnswerPersistsIntoExecutionContract(t *testing.T) {
 	}
 }
 
-
 // TEST-032 / AC-039: existing-product execution still runs contract validation
 // and preflight before implementation.
 func TestExistingProductRunsContractValidationAndPreflight(t *testing.T) {

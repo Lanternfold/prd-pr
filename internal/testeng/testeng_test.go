@@ -290,12 +290,12 @@ func TestGoSymbolUnsatisfied(t *testing.T) {
 
 func samplePacket(root string, withOutputs bool) packet.Packet {
 	p := packet.Packet{
-		SchemaVersion: packet.SchemaVersion,
-		TaskID:        "task_test",
-		ProjectID:     "proj_test",
-		PhaseID:       "P1",
-		Objective:     "Implement Add",
-		ProductRoot:   root,
+		SchemaVersion:    packet.SchemaVersion,
+		TaskID:           "task_test",
+		ProjectID:        "proj_test",
+		PhaseID:          "P1",
+		Objective:        "Implement Add",
+		ProductRoot:      root,
 		DefinitionOfDone: []string{"tests pass"},
 		AcceptanceCriteria: []packet.Item{
 			{ID: "AC-001", Text: "must expose Add(a, b int)"},

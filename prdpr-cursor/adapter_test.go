@@ -1,4 +1,3 @@
-
 package plugin_test
 
 import (
