@@ -124,7 +124,7 @@ func (e *Engine) ensurePRLocked(ctx context.Context, g *state.Guard, st state.St
 		title = "PRD→PR milestone"
 	}
 	if body == "" {
-		body = prMetadataBody(st)
+		body = prMetadataBodyFor(root, st)
 	}
 	pr, err := e.opts.GH.EnsurePR(ctx, root, title, body, base, head)
 	if err != nil {
@@ -485,7 +485,7 @@ func (e *Engine) maybeDeliverLocked(ctx context.Context, g *state.Guard, st stat
 		return st, nil
 	}
 	var err error
-	st, _, err = e.ensurePRLocked(ctx, g, st, root, "PRD→PR milestone", prMetadataBody(st))
+	st, _, err = e.ensurePRLocked(ctx, g, st, root, "PRD→PR milestone", prMetadataBodyFor(root, st))
 	if err != nil {
 		return st, err
 	}

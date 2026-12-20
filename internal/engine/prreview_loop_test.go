@@ -17,6 +17,8 @@ import (
 	"github.com/lanternfold/prd-pr/internal/vcs"
 )
 
+var lastPRBody string
+
 // reviewScript answers PR reviews in order and refuses every other role.
 type reviewScript struct {
 	answers []string
@@ -78,6 +80,11 @@ func deliveryEngine(t *testing.T, root string, worker cursor.Worker, adapter llm
 				}
 				if len(args) >= 2 && args[1] == "create" {
 					*prCreates++
+					for i, a := range args {
+						if a == "--body" && i+1 < len(args) {
+							lastPRBody = args[i+1]
+						}
+					}
 				}
 				if len(args) >= 2 && args[1] == "view" {
 					return `{"number":7,"url":"https://example.com/pull/7","headRefName":"prdpr/x","baseRefName":"main","headRefOid":"abc","state":"OPEN","mergeable":"MERGEABLE"}`, nil
@@ -122,6 +129,12 @@ func TestReviewFixIterationUpdatesPRAndReReviews(t *testing.T) {
 	}
 	if len(res.Incident.Attempts) != 1 || !strings.Contains(res.Incident.Diagnoses[0].Summary, "document Add") {
 		t.Fatalf("review feedback not routed to implementation: %+v", res.Incident)
+	}
+	// TEST-043 / AC-049: PR metadata names the PRD, run, phase and implemented requirements.
+	for _, want := range []string{"Originating PRD:", "Execution/run: run_", "Phase: P1", "Requirements: REQ-", "Acceptance criteria: AC-"} {
+		if !strings.Contains(lastPRBody, want) {
+			t.Fatalf("PR body missing %q:\n%s", want, lastPRBody)
+		}
 	}
 	if !strings.Contains(script.prompts[0], "AC-") || strings.Contains(script.prompts[0], ".project/human") {
 		t.Fatalf("review input should carry PRD criteria and exclude private files:\n%s", script.prompts[0])

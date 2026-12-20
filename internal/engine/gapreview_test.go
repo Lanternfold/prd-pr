@@ -109,3 +109,28 @@ func TestDecisionAnswerPersistsIntoExecutionContract(t *testing.T) {
 	}
 }
 
+
+// TEST-032 / AC-039: existing-product execution still runs contract validation
+// and preflight before implementation.
+func TestExistingProductRunsContractValidationAndPreflight(t *testing.T) {
+	root := fixtureRepo(t)
+	eng := engine.New(engine.Options{Worker: panicWorker{}, NewID: seqID(), SkipWait: true})
+	if res, err := eng.Prepare(context.Background(), engine.Request{ProductRoot: root, PhaseID: "P1"}); err != nil || res.Execution.RefusalReason != "" {
+		t.Fatalf("%v %+v", err, res.Execution)
+	}
+	if _, err := gaps.LoadReport(root); err != nil {
+		t.Fatalf("preflight review not persisted for existing product: %v", err)
+	}
+	copyNamedPRD(t, root, "reject_missing_objective.md")
+	run(t, root, "git", "commit", "-qam", "break PRD")
+	res, err := eng.Prepare(context.Background(), engine.Request{ProductRoot: root})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Execution.RefusalReason == "" || res.Execution.TaskID != "" {
+		t.Fatalf("rejected PRD must not reach implementation on an existing product: %+v", res.Execution)
+	}
+	if res.Contract == nil || !res.Contract.Rejected() {
+		t.Fatalf("expected the contract gate to reject: %+v", res.Contract)
+	}
+}
