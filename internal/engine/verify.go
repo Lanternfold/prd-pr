@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/lanternfold/prd-pr/internal/features"
@@ -255,14 +256,20 @@ func loadPacket(root, rel string) (packet.Packet, error) {
 }
 
 func (e *Engine) syncFeatures(root string, vres testeng.Result) {
-	raw, err := os.ReadFile(filepath.Join(root, features.RelJSON))
+	inv, err := features.Load(root)
 	if err != nil {
 		return
 	}
-	var inv features.Inventory
-	if json.Unmarshal(raw, &inv) != nil {
-		return
+	var acs []string
+	checks := vres.Checks
+	if len(checks) == 0 {
+		checks = vres.Plan.Checks
 	}
-	inv = features.MarkVerified(inv, vres.VerifiedSuccess, vres.Reason)
+	for _, c := range checks {
+		if strings.HasPrefix(c.ID, "ac.") {
+			acs = append(acs, strings.TrimPrefix(c.ID, "ac."))
+		}
+	}
+	inv = features.ApplyVerification(inv, features.Evidence{Verified: vres.VerifiedSuccess, ACs: acs, Reason: vres.Reason})
 	_ = features.Persist(root, inv)
 }

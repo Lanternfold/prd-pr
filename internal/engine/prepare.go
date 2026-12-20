@@ -214,6 +214,9 @@ func (e *Engine) prepareLocked(ctx context.Context, g *state.Guard, st state.Sta
 		return e.persistPrepareRefusal(g, st, root, string(phaseID), err.Error())
 	}
 	inv := features.Extract(doc)
+	if prev, perr := features.Load(root); perr == nil {
+		inv = features.Merge(inv, prev)
+	}
 	_ = features.Persist(root, inv)
 	dec := target.Decision{Case: st.TargetCase, Path: st.LifecyclePath, Root: root, Inspected: st.InspectedExisting}
 	contract := contractx.FromPRD(doc, dec, e.opts.Now())
