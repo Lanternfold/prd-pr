@@ -72,15 +72,27 @@ func (e *Engine) Run(ctx context.Context, req Request) Result {
 		res.HeadSHA = sn.HeadSHA
 	}
 
-	if plan.Kind != kindGo {
+	if plan.Kind != kindGo && plan.Kind != kindNode && plan.Kind != kindBrowser {
 		res.Status = StatusUnsupported
-		res.Reason = "unsupported project: no go.mod (V1 verifies Go projects only)"
+		res.Reason = "unsupported project: no go.mod or package.json"
 		res.Failures = []string{res.Reason}
 		res.Checks = annotateUnsupported(plan.Checks)
 		return res
 	}
+	if plan.Kind != kindGo {
+		for _, ch := range plan.Checks {
+			if ch.Kind == KindNpmTest && ch.Detail == "no test script declared" {
+				res.Status = StatusBlocked
+				res.Reason = "verification blocked: Node/JS/TS project has no declared test command"
+				res.Failures = []string{res.Reason}
+				ch.Outcome = OutcomeFail
+				res.Checks = []Check{ch}
+				return res
+			}
+		}
+	}
 
-	var goOutcome Check
+	var projectTest Check
 	checks := make([]Check, 0, len(plan.Checks))
 	for _, ch := range plan.Checks {
 		switch ch.Kind {
@@ -92,18 +104,30 @@ func (e *Engine) Run(ctx context.Context, req Request) Result {
 				checks = append(checks, ch)
 				continue
 			}
-			goOutcome = e.runGoTest(ctx, jail)
-			goOutcome.ID = ch.ID
-			goOutcome.Required = ch.Required
-			checks = append(checks, goOutcome)
+			projectTest = e.runGoTest(ctx, jail)
+			projectTest.ID = ch.ID
+			projectTest.Required = ch.Required
+			checks = append(checks, projectTest)
+		case KindNpmTest:
+			if err := commandSafe(jail, ch.Command); err != nil {
+				ch.Outcome = OutcomeFail
+				ch.Detail = err.Error()
+				res.Failures = append(res.Failures, ch.ID+": "+ch.Detail)
+				checks = append(checks, ch)
+				continue
+			}
+			projectTest = e.runNpmTest(ctx, jail, ch)
+			projectTest.ID = ch.ID
+			projectTest.Required = ch.Required
+			checks = append(checks, projectTest)
 		case KindTestID:
-			if goOutcome.ID == "" {
+			if projectTest.ID == "" {
 				ch.Outcome = OutcomeSkip
 				ch.Detail = "project tests have not run"
-			} else if goOutcome.Outcome == OutcomePass {
+			} else if projectTest.Outcome == OutcomePass {
 				ch.Outcome = OutcomeCovered
-				ch.Detail = "mapped to go test ./...; not executed as a PRD shell command"
-			} else if goOutcome.Outcome == OutcomeTimeout {
+				ch.Detail = "mapped to project tests; not executed as a PRD shell command"
+			} else if projectTest.Outcome == OutcomeTimeout {
 				ch.Outcome = OutcomeTimeout
 				ch.Detail = "project tests timed out"
 			} else {
@@ -147,9 +171,9 @@ func (e *Engine) Run(ctx context.Context, req Request) Result {
 			}
 			checks = append(checks, ch)
 		case KindDoD:
-			if goOutcome.Outcome == OutcomePass {
+			if projectTest.Outcome == OutcomePass {
 				ch.Outcome = OutcomePass
-			} else if goOutcome.Outcome == OutcomeTimeout {
+			} else if projectTest.Outcome == OutcomeTimeout {
 				ch.Outcome = OutcomeTimeout
 				ch.Detail = "tests timed out"
 			} else {
@@ -168,13 +192,13 @@ func (e *Engine) Run(ctx context.Context, req Request) Result {
 		}
 	}
 	res.Checks = checks
-	return finalize(res, goOutcome, req.ManualConfirmed)
+	return finalize(res, projectTest, req.ManualConfirmed)
 }
 
 func annotateUnsupported(checks []Check) []Check {
 	out := make([]Check, 0, len(checks))
 	for _, c := range checks {
-		if c.Kind == KindGoTest {
+		if c.Kind == KindGoTest || c.Kind == KindNpmTest {
 			c.Outcome = OutcomeSkip
 			c.Detail = "unsupported project"
 		} else if c.Kind == KindTestID || c.Kind == KindDoD {

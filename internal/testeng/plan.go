@@ -9,6 +9,7 @@ import (
 	"unicode"
 
 	"github.com/lanternfold/prd-pr/internal/packet"
+	"github.com/lanternfold/prd-pr/internal/stack"
 )
 
 var (
@@ -18,7 +19,11 @@ var (
 	reTestsPass   = regexp.MustCompile(`(?i)tests?\s+pass`)
 )
 
-const kindGo = "go"
+const (
+	kindGo      = "go"
+	kindNode    = "node"
+	kindBrowser = "browser"
+)
 
 // BuildPlan is deterministic. It does not invent tests and does not execute PRD shell strings.
 func BuildPlan(root string, pkt packet.Packet) Plan {
@@ -27,17 +32,13 @@ func BuildPlan(root string, pkt packet.Packet) Plan {
 		TaskID:      pkt.TaskID,
 		PhaseID:     pkt.PhaseID,
 	}
-	if hasGoMod(root) {
-		p.Kind = kindGo
-		p.Checks = append(p.Checks, Check{
-			ID:       "go.test",
-			Kind:     KindGoTest,
-			Name:     "go test ./...",
-			Required: true,
-			Command:  Command{Program: "go", Args: []string{"test", "./..."}},
-		})
+	det := stack.Detect(root, declaredFor(root))
+	p.Kind = det.Kind
+	p.Conflicts = det.Conflicts
+	if v, ok := lookupVerifier(det.Kind); ok {
+		p.Checks = append(p.Checks, v(det)...)
 	} else {
-		p.Kind = "unsupported"
+		p.Kind = stack.KindUnsupported
 	}
 
 	for i, t := range pkt.TestExpectations {
@@ -49,7 +50,7 @@ func BuildPlan(root string, pkt packet.Packet) Plan {
 			ID:       "test.expect." + strconv.Itoa(i+1),
 			Kind:     KindTestID,
 			Name:     name,
-			Required: p.Kind == kindGo,
+			Required: p.Kind == kindGo || p.Kind == kindNode || p.Kind == kindBrowser,
 		})
 	}
 

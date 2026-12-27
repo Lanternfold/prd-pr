@@ -58,7 +58,7 @@ Two entry workflows, same implementation actor (this Cursor session):
 | Workflow | How you start | Engine command |
 |---|---|---|
 | **CLI-first** | `prdpr path/to/PRD.md` in a shell, then open printed `product_root` in Cursor | `prdpr prepare` in the product workspace |
-| **Plugin-first** | Open a folder with `PRD.md` (or supply a PRD path) and run `/prdpr` | `prdpr <PRD>` (bootstrap + prepare). If `product_root` is not this workspace, stop and reopen there. |
+| **Plugin-first** | Open a folder with `PRD.md` (or supply a PRD path) and run `/prdpr` | `prdpr <PRD>` (bootstrap **or continue** + prepare). If `product_root` is not this workspace, stop and reopen there. |
 
 Then:
 

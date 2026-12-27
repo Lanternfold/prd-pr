@@ -1,0 +1,8 @@
+{
+  "rules": [
+    {"code": "internal/cli/*", "docs": ["docs/CLI.md"]},
+    {"code": "internal/release/*", "docs": ["docs/USER_GUIDE.md", "docs/GIT_GITHUB.md"]},
+    {"code": "internal/target/*", "docs": ["docs/CURRENT_ORCHESTRATOR_FLOW.md"]},
+    {"code": "internal/gaps/*", "docs": ["docs/FLOW.md"]}
+  ]
+}

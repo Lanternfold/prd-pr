@@ -433,6 +433,9 @@ func gitDir(t *testing.T) string {
 	run(t, root, "git", "init", "--template=")
 	run(t, root, "git", "config", "user.email", "test@example.com")
 	run(t, root, "git", "config", "user.name", "Test")
+	// git commit starts maintenance in the background, and its lock file under
+	// .git/objects can appear or vanish while a test is looking at the tree.
+	run(t, root, "git", "config", "maintenance.auto", "false")
 	return root
 }
 

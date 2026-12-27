@@ -32,6 +32,7 @@ const (
 	KindGitHubAuth        = "github_authentication"
 	KindRulesetConflict   = "ruleset_conflict"
 	KindDirectoryConflict = "directory_conflict"
+	KindTargetIdentity    = "target_identity"
 	KindProductQuestion   = "product_question"
 	KindRuntimeFail       = "runtime_failure"
 )

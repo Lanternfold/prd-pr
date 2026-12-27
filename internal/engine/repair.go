@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"path/filepath"
 
 	"github.com/lanternfold/prd-pr/internal/cursor"
 	"github.com/lanternfold/prd-pr/internal/diagnose"
@@ -116,7 +115,7 @@ func (e *Engine) prepareRepairLocked(g *state.Guard, st state.State, root string
 	if err != nil {
 		return repair.Packet{}, err
 	}
-	rel := filepath.ToSlash(filepath.Join(packetsDir, fmt.Sprintf("repair_%s_%d.json", inc.ID, rp.Attempt)))
+	rel := repair.PacketRef(rp)
 	if err := g.WriteFile(rel, data); err != nil {
 		return repair.Packet{}, err
 	}
@@ -139,13 +138,14 @@ func (e *Engine) prepareRepairLocked(g *state.Guard, st state.State, root string
 }
 
 func (e *Engine) applyRepairWorker(ctx context.Context, root string, rp repair.Packet) cursor.Result {
-	rel := filepath.ToSlash(filepath.Join(packetsDir, fmt.Sprintf("repair_%s_%d.json", rp.IncidentID, rp.Attempt)))
+	rel := repair.PacketRef(rp)
 	task := repair.AsTaskPacket(rp)
 	w := e.repairWorker()
 	return w.Run(ctx, cursor.Request{
 		ProductRoot: root,
 		Packet:      task,
 		PacketRel:   rel,
+		Handoff:     repair.Prompt(rel),
 		Timeout:     e.opts.Timeout,
 	})
 }

@@ -45,6 +45,9 @@ func TestInteractiveRepairCapViaCLI(t *testing.T) {
 		if !strings.Contains(out, "max_attempts: 3") {
 			t.Fatalf("repair %d missing max: %s", i, out)
 		}
+		if !strings.Contains(out, "packet: .project/packets/repair_") || strings.Contains(out, "Cursor") {
+			t.Fatalf("repair output must expose an agent-neutral packet handoff: %s", out)
+		}
 		if out, err, code := run("verify", root); code != exitError {
 			t.Fatalf("verify after repair %d: %d %s %s", i, code, err, out)
 		}
@@ -68,6 +71,19 @@ func TestInteractiveRepairCapViaCLI(t *testing.T) {
 	}
 	if len(inc.Attempts) != 3 || inc.MaxAttempts != 3 || !inc.Exhausted {
 		t.Fatalf("incident=%+v", inc)
+	}
+}
+
+func TestRuntimeRepairOutputExposesActualPacketReference(t *testing.T) {
+	pkt := repair.Packet{IncidentID: "rt_123", Attempt: 2}
+	out := new(bytes.Buffer)
+	printRuntimeRepairHandoff(out, pkt)
+	got := out.String()
+	if !strings.Contains(got, "repair_packet: .project/packets/repair_rt_123_2.json") {
+		t.Fatalf("runtime repair output missing packet reference: %s", got)
+	}
+	if strings.Contains(got, "Cursor") {
+		t.Fatalf("runtime repair output is not agent-neutral: %s", got)
 	}
 }
 

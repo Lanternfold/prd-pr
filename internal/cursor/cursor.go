@@ -51,7 +51,10 @@ type Request struct {
 	ProductRoot string
 	Packet      packet.Packet
 	PacketRel   string
-	Timeout     time.Duration
+	// Handoff is an engine-authored instruction for PacketRel. Empty preserves
+	// ordinary task behavior for existing callers.
+	Handoff string
+	Timeout time.Duration
 }
 
 type LookPathFunc func(file string) (string, error)
@@ -127,13 +130,17 @@ func (c *CLI) Run(ctx context.Context, req Request) Result {
 	runCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 
+	handoff := req.Handoff
+	if strings.TrimSpace(handoff) == "" {
+		handoff = packet.Prompt(req.PacketRel)
+	}
 	args := []string{
 		"--print",
 		"--force",
 		"--trust",
 		"--workspace", req.ProductRoot,
 		"--output-format", "text",
-		packet.Prompt(req.PacketRel),
+		handoff,
 	}
 	res.Invoked = true
 	res.Binary = bin

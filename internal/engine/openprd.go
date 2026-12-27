@@ -12,6 +12,7 @@ import (
 	"github.com/lanternfold/prd-pr/internal/prd"
 	"github.com/lanternfold/prd-pr/internal/state"
 	"github.com/lanternfold/prd-pr/internal/studio"
+	"github.com/lanternfold/prd-pr/internal/target"
 )
 
 // OpenFromPRD is the PRD-only entry: validate, place the Studio project, then prepare.
@@ -73,18 +74,31 @@ func (e *Engine) OpenFromPRD(ctx context.Context, prdPath string) (Result, error
 	}
 
 	dest := bootstrap.Destination(lay.Root, sel.Category, sel.Slug)
-	if isOrchestratorRepo(dest) {
+	dec := e.resolveTarget(doc, abs, dest)
+	switch dec.Case {
+	case target.CaseAmbiguous, target.CaseMismatch:
+		return targetHuman(dec), nil
+	case target.CaseOrchestrator:
+		root := dec.Root
+		if root == "" {
+			root = dest
+		}
 		if PRDDeclaresSelfDevelopment(abs) {
 			return e.Prepare(ctx, Request{
-				ProductRoot:   dest,
+				ProductRoot:   root,
 				PRDPath:       abs,
 				PRDOnly:       true,
 				ExecutionMode: state.ExecutionModeSelfDevelopment,
 			})
 		}
 		if !e.opts.AllowSelf {
-			return refused(dest, "refusing to use the PRD→PR orchestrator repository as a product workspace"), nil
+			return orchestratorOrdinaryRefuse(root), nil
 		}
+	case target.CaseExistingIntended:
+		if dest == "" {
+			dest = dec.Root
+		}
+		return e.openExistingProduct(ctx, abs, doc, sel, dest, dec)
 	}
 
 	placed, err := bootstrap.Place(abs, dest, sel, doc)
@@ -118,6 +132,7 @@ func (e *Engine) OpenFromPRD(ctx context.Context, prdPath string) (Result, error
 		res.Execution.ProductRoot = dest
 	}
 	e.persistBootstrapMeta(dest, abs, sel, dest)
+	e.persistLifecycle(dest, dec, state.LifecycleBootstrap)
 	if res.WaitingForHuman {
 		return res, nil
 	}

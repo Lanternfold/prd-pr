@@ -1,6 +1,7 @@
 package repair
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -42,12 +43,32 @@ func TestRepairPacketBounded(t *testing.T) {
 	}
 	inc := Incident{ID: "i1"}
 	rev := review.Result{Diagnosis: diagnose.Report{Summary: "TestAdd failed", RecommendedScope: []string{"add.go"}}}
-	p := NewPacket(inc, orig, rev, testeng.Result{Status: testeng.StatusFailed}, "diff")
+	evidence := testeng.Result{Status: testeng.StatusFailed, Reason: "TestAdd: expected 2, got 1"}
+	p := NewPacket(inc, orig, rev, evidence, "diff")
 	if p.Attempt != 1 {
 		t.Fatalf("%+v", p)
 	}
-	if _, err := Marshal(p); err != nil {
+	raw, err := Marshal(p)
+	if err != nil {
 		t.Fatal(err)
+	}
+	if !strings.Contains(string(raw), `"handoff_kind": "repair"`) {
+		t.Fatalf("repair packet must identify its handoff kind: %s", raw)
+	}
+	if p.HandoffKind != HandoffKind || p.Verification.Reason != evidence.Reason || p.Diagnosis.Summary != "TestAdd failed" {
+		t.Fatalf("repair packet lost engine-authorized context: %+v", p)
+	}
+	if ref := PacketRef(p); ref != ".project/packets/repair_i1_1.json" {
+		t.Fatalf("repair packet ref=%q", ref)
+	}
+}
+
+func TestRepairHandoffIsExplicitAndUsesCommonPolicy(t *testing.T) {
+	s := Prompt(".project/packets/repair_i1_1.json")
+	for _, want := range []string{"REPAIR handoff, not an ordinary task", "verification evidence", "prior attempts", "Do not invent requirements", "return control to the engine"} {
+		if !strings.Contains(s, want) {
+			t.Fatalf("repair handoff missing %q:\n%s", want, s)
+		}
 	}
 }
 

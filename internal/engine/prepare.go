@@ -7,14 +7,19 @@ import (
 	"strings"
 	"time"
 
+	"github.com/lanternfold/prd-pr/internal/contractx"
+	"github.com/lanternfold/prd-pr/internal/features"
 	"github.com/lanternfold/prd-pr/internal/graph"
 	"github.com/lanternfold/prd-pr/internal/human"
 	"github.com/lanternfold/prd-pr/internal/packet"
 	"github.com/lanternfold/prd-pr/internal/plan"
 	"github.com/lanternfold/prd-pr/internal/prd"
 	"github.com/lanternfold/prd-pr/internal/preflight"
+	"github.com/lanternfold/prd-pr/internal/reviewpack"
+	"github.com/lanternfold/prd-pr/internal/stack"
 	"github.com/lanternfold/prd-pr/internal/state"
 	"github.com/lanternfold/prd-pr/internal/subagent"
+	"github.com/lanternfold/prd-pr/internal/target"
 )
 
 const cursorAgentCheckID = "machine.cursor_agent"
@@ -52,7 +57,8 @@ func (e *Engine) prepareProduct(ctx context.Context, req Request, selfDev bool) 
 	if err != nil {
 		return refused(root, err.Error()), nil
 	}
-	if _, err := store.Init(); err != nil {
+	initRes, err := store.Init()
+	if err != nil {
 		return refused(root, err.Error()), nil
 	}
 	g, err := store.Lock()
@@ -64,6 +70,18 @@ func (e *Engine) prepareProduct(ctx context.Context, req Request, selfDev bool) 
 	st, err := g.Load()
 	if err != nil {
 		return refused(root, err.Error()), nil
+	}
+	if !initRes.Created && !selfDev {
+		st.LifecyclePath = state.LifecycleContinue
+		st.InspectedExisting = true
+		st.TargetCase = target.CaseExistingIntended
+		_ = g.AppendEvent(state.Event{
+			Kind:    state.KindResult,
+			Name:    state.EventExistingInspected,
+			Payload: state.Payload(map[string]string{"root": root, "path": state.LifecycleContinue}),
+		})
+	} else if st.LifecyclePath == "" && !selfDev {
+		st.LifecyclePath = state.LifecycleBootstrap
 	}
 	st, err = e.recoverLocked(ctx, g, st)
 	if err != nil {
@@ -152,6 +170,12 @@ func (e *Engine) prepareLocked(ctx context.Context, g *state.Guard, st state.Sta
 		}
 		return e.persistPrepareRefusal(g, st, root, "", "no ready phase")
 	}
+	review, decisions, det := e.materialGapReview(g, st, root, prdPath, doc, phaseID)
+	if f := review.FirstPause(); f != nil {
+		return e.pauseForFinding(g, st, root, phaseID, *f)
+	}
+	_, _ = reviewpack.Generate(root, reviewpack.Input{Doc: doc, Declared: stack.FromPRD(doc), Detection: det, Report: review, Decisions: decisions})
+
 	if n, ok := gr.Node(graph.NodeID(phaseID)); !ok || n.Status != graph.StatusRunning {
 		markPhase(gr, string(phaseID), graph.StatusRunning)
 		persistGraph(g, gr)
@@ -189,6 +213,17 @@ func (e *Engine) prepareLocked(ctx context.Context, g *state.Guard, st state.Sta
 	if err := g.WriteFile(packetRel, packetBytes); err != nil {
 		return e.persistPrepareRefusal(g, st, root, string(phaseID), err.Error())
 	}
+	inv := features.Extract(doc)
+	if prev, perr := features.Load(root); perr == nil {
+		inv = features.Merge(inv, prev)
+	}
+	_ = features.Persist(root, inv)
+	dec := target.Decision{Case: st.TargetCase, Path: st.LifecyclePath, Root: root, Inspected: st.InspectedExisting}
+	contract := contractx.FromPRD(doc, dec, e.opts.Now())
+	contract.Detection = det
+	contract.Decisions = decisionLines(decisions)
+	contract.Deferred = deferredLines(review)
+	_ = contractx.Persist(root, contract)
 
 	fc := human.Forecast{}
 	if e.cfg().GitHubEnabled {

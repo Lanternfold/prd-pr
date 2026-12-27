@@ -17,6 +17,7 @@ import (
 
 const (
 	SchemaVersion = 1
+	HandoffKind   = "repair"
 	MaxAttempts   = 3
 	IncidentRel   = ".project/incidents"
 )
@@ -33,16 +34,16 @@ type Attempt struct {
 
 // Incident is one failure chain. Unrelated failures get a new incident.
 type Incident struct {
-	SchemaVersion int             `json:"schema_version"`
-	ID            string          `json:"id"`
-	PhaseID       string          `json:"phase_id"`
-	TaskID        string          `json:"task_id"`
-	RunID         string          `json:"run_id"`
-	MaxAttempts   int             `json:"max_attempts"`
-	Attempts      []Attempt       `json:"attempts"`
+	SchemaVersion int               `json:"schema_version"`
+	ID            string            `json:"id"`
+	PhaseID       string            `json:"phase_id"`
+	TaskID        string            `json:"task_id"`
+	RunID         string            `json:"run_id"`
+	MaxAttempts   int               `json:"max_attempts"`
+	Attempts      []Attempt         `json:"attempts"`
 	Diagnoses     []diagnose.Report `json:"diagnoses,omitempty"`
-	HumanAction   string          `json:"recommended_human_action,omitempty"`
-	Exhausted     bool            `json:"exhausted"`
+	HumanAction   string            `json:"recommended_human_action,omitempty"`
+	Exhausted     bool              `json:"exhausted"`
 }
 
 func Max(cfg config.Config) int {
@@ -69,18 +70,19 @@ func CanAttempt(inc Incident, cfg config.Config) bool {
 
 // Packet is the bounded repair instruction. It is not "fix everything".
 type Packet struct {
-	SchemaVersion    int              `json:"schema_version"`
-	IncidentID       string           `json:"incident_id"`
-	Attempt          int              `json:"attempt"`
-	Original         packet.Packet    `json:"original_task"`
-	Diagnosis        diagnose.Report  `json:"diagnosis"`
-	Verification     testeng.Result   `json:"verification_evidence"`
-	AllowedPaths     []string         `json:"allowed_paths"`
-	Constraints      []string         `json:"constraints"`
-	PreviousAttempts []Attempt        `json:"previous_attempts,omitempty"`
-	DiffSummary      string           `json:"diff_summary,omitempty"`
-	ProductRoot      string           `json:"product_root"`
-	MaxAttempts      int              `json:"max_attempts"`
+	SchemaVersion    int             `json:"schema_version"`
+	HandoffKind      string          `json:"handoff_kind,omitempty"`
+	IncidentID       string          `json:"incident_id"`
+	Attempt          int             `json:"attempt"`
+	Original         packet.Packet   `json:"original_task"`
+	Diagnosis        diagnose.Report `json:"diagnosis"`
+	Verification     testeng.Result  `json:"verification_evidence"`
+	AllowedPaths     []string        `json:"allowed_paths"`
+	Constraints      []string        `json:"constraints"`
+	PreviousAttempts []Attempt       `json:"previous_attempts,omitempty"`
+	DiffSummary      string          `json:"diff_summary,omitempty"`
+	ProductRoot      string          `json:"product_root"`
+	MaxAttempts      int             `json:"max_attempts"`
 }
 
 func NewPacket(inc Incident, orig packet.Packet, rev review.Result, v testeng.Result, diff string) Packet {
@@ -102,6 +104,7 @@ func NewPacket(inc Incident, orig packet.Packet, rev review.Result, v testeng.Re
 	)
 	return Packet{
 		SchemaVersion:    SchemaVersion,
+		HandoffKind:      HandoffKind,
 		IncidentID:       inc.ID,
 		Attempt:          attempt,
 		Original:         orig,
@@ -120,6 +123,9 @@ func (p Packet) Validate() error {
 	if p.SchemaVersion != SchemaVersion {
 		return fmt.Errorf("unsupported repair packet schema")
 	}
+	if p.HandoffKind != "" && p.HandoffKind != HandoffKind {
+		return fmt.Errorf("unsupported repair handoff_kind %q", p.HandoffKind)
+	}
 	max := p.MaxAttempts
 	if max == 0 {
 		max = MaxAttempts
@@ -137,6 +143,9 @@ func (p Packet) Validate() error {
 }
 
 func Marshal(p Packet) ([]byte, error) {
+	if p.HandoffKind == "" {
+		p.HandoffKind = HandoffKind
+	}
 	if err := p.Validate(); err != nil {
 		return nil, err
 	}
@@ -155,17 +164,20 @@ func Unmarshal(data []byte) (Packet, error) {
 	return p, p.Validate()
 }
 
+// PacketRef is the project-relative reference for a prepared repair handoff.
+func PacketRef(p Packet) string {
+	return fmt.Sprintf(".project/packets/repair_%s_%d.json", p.IncidentID, p.Attempt)
+}
+
 func Prompt(rel string) string {
-	return strings.TrimSpace(`You are applying a bounded repair for PRD→PR.
+	return strings.TrimSpace(`You are an implementation agent for the PRD→PR engine.
 
-Read the repair packet at ` + rel + `.
+This is a REPAIR handoff, not an ordinary task. Read the repair packet at ` + rel + `.
+It contains the engine-authorized diagnosis, verification evidence, allowed_paths, and prior attempts.
 
-Rules:
-- Implement only the diagnosis and allowed_paths.
-- Stay inside product_root.
-- Do not rewrite unrelated files.
-- Do not claim verification.
-- Use original task packet, verification evidence, and prior attempts.
+` + packet.ImplementationPolicy + `
+
+Use the original task, diagnosis, verification evidence, and prior attempts. Repair only the authorized issue.
 `)
 }
 

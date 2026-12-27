@@ -5,8 +5,10 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
+	"github.com/lanternfold/prd-pr/internal/features"
 	"github.com/lanternfold/prd-pr/internal/human"
 	"github.com/lanternfold/prd-pr/internal/packet"
 	"github.com/lanternfold/prd-pr/internal/repair"
@@ -168,7 +170,7 @@ func (e *Engine) persistVerify(ctx context.Context, g *state.Guard, st state.Sta
 		st.CurrentState = state.StateVerified
 	case testeng.StatusManual:
 		st.CurrentState = state.StateWaitingForHuman
-	case testeng.StatusIncomplete, testeng.StatusUnsupported, testeng.StatusInfrastructure:
+	case testeng.StatusIncomplete, testeng.StatusUnsupported, testeng.StatusInfrastructure, testeng.StatusBlocked:
 		st.CurrentState = state.StateVerificationIncomplete
 	}
 	if vres.RunID != "" {
@@ -192,6 +194,7 @@ func (e *Engine) persistVerify(ctx context.Context, g *state.Guard, st state.Sta
 			"manual":           vres.ManualVerificationRequired,
 		}),
 	})
+	e.syncFeatures(root, vres)
 	if vres.Status == testeng.StatusVerified {
 		st.LastKnownGoodCommit = vres.HeadSHA
 		if err := e.completeLocked(ctx, g, st, root); err != nil {
@@ -250,4 +253,23 @@ func loadPacket(root, rel string) (packet.Packet, error) {
 		return packet.Packet{}, err
 	}
 	return packet.Unmarshal(raw)
+}
+
+func (e *Engine) syncFeatures(root string, vres testeng.Result) {
+	inv, err := features.Load(root)
+	if err != nil {
+		return
+	}
+	var acs []string
+	checks := vres.Checks
+	if len(checks) == 0 {
+		checks = vres.Plan.Checks
+	}
+	for _, c := range checks {
+		if strings.HasPrefix(c.ID, "ac.") {
+			acs = append(acs, strings.TrimPrefix(c.ID, "ac."))
+		}
+	}
+	inv = features.ApplyVerification(inv, features.Evidence{Verified: vres.VerifiedSuccess, ACs: acs, Reason: vres.Reason})
+	_ = features.Persist(root, inv)
 }

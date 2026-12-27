@@ -3,6 +3,8 @@ package engine
 import (
 	"context"
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 
 	"github.com/lanternfold/prd-pr/internal/graph"
@@ -58,13 +60,7 @@ func (e *Engine) RunPhase(ctx context.Context, req Request) (PhaseResult, error)
 	}
 	out.Verification = v
 	if v.VerifiedSuccess {
-		if waiting, h := e.deliveryWaiting(run.Execution.ProductRoot); waiting {
-			out.Waiting = true
-			out.Human = h
-			return out, nil
-		}
-		out.Completed = true
-		return out, nil
+		return e.finishVerifiedPhase(ctx, req, run.Execution.ProductRoot, out)
 	}
 	if v.Status == testeng.StatusManual || (v.ManualVerificationRequired && v.TestsPass) {
 		h, herr := e.RequestHuman(ctx, req.ProductRoot, human.Request{
@@ -120,8 +116,7 @@ func (e *Engine) RunPhase(ctx context.Context, req Request) (PhaseResult, error)
 		_ = guard.Unlock()
 		out.Incident = inc
 		if v.VerifiedSuccess {
-			out.Completed = true
-			return out, nil
+			return e.finishVerifiedPhase(ctx, req, run.Execution.ProductRoot, out)
 		}
 		if inc.Exhausted || !repair.CanAttempt(inc, e.cfg()) {
 			h, _ := e.RequestHuman(ctx, req.ProductRoot, human.Request{
@@ -255,7 +250,7 @@ func (e *Engine) completeLocked(ctx context.Context, g *state.Guard, st state.St
 		if err != nil {
 			return err
 		}
-		if st.CurrentState == state.StateWaitingForHuman {
+		if st.CurrentState == state.StateWaitingForHuman || st.CurrentState == state.StateRepairing {
 			return g.Save(st)
 		}
 	}
@@ -277,6 +272,15 @@ func (e *Engine) completeLocked(ctx context.Context, g *state.Guard, st state.St
 			st, err = e.maybeDeliverLocked(ctx, g, st, root)
 			if err != nil {
 				return err
+			}
+			if st.CurrentState == state.StateRepairing {
+				// PR review requested changes: the phase is not complete yet.
+				st.ProjectStatus = state.StatusCreated
+				if gr := loadGraph(root); gr != nil {
+					markPhase(gr, st.CurrentPhaseID, graph.StatusRunning)
+					persistGraph(g, gr)
+				}
+				return g.Save(st)
 			}
 			if st.CurrentState == state.StateWaitingForHuman {
 				return g.Save(st)
@@ -410,4 +414,90 @@ func humanFromReview(rev review.Result, v testeng.Result) human.Request {
 		Urgency:   human.UrgencyNormal,
 		Optional:  false,
 	}
+}
+
+// finishVerifiedPhase completes a verified phase, running PR review-fix
+// iterations while the PR review returns CHANGES_REQUIRED (REQ-036): each
+// iteration applies the bounded repair, re-verifies (which commits, pushes to
+// the same PR and reruns review), and records the attempt.
+func (e *Engine) finishVerifiedPhase(ctx context.Context, req Request, root string, out PhaseResult) (PhaseResult, error) {
+	for i := 0; i <= repair.MaxAttempts; i++ {
+		if waiting, h := e.deliveryWaiting(root); waiting {
+			out.Waiting = true
+			out.Human = h
+			return out, nil
+		}
+		rp, ok := e.pendingReviewRepair(root)
+		if !ok {
+			out.Completed = true
+			return out, nil
+		}
+		wres := e.applyRepairWorker(ctx, root, rp)
+		wres.VerifiedSuccess = false
+		v, err := e.Verify(ctx, req)
+		if err != nil {
+			return out, err
+		}
+		out.Verification = v
+		store, err := state.Open(root)
+		if err != nil {
+			return out, err
+		}
+		guard, err := store.Lock()
+		if err != nil {
+			return out, err
+		}
+		inc := e.recordRepairAttempt(guard, root, rp, v, wres)
+		_ = guard.Unlock()
+		out.Incident = inc
+		if !v.VerifiedSuccess || inc.Exhausted || (!repair.CanAttempt(inc, e.cfg()) && e.reviewStillRequiresChanges(root)) {
+			h, _ := e.RequestHuman(ctx, req.ProductRoot, human.Request{
+				Kind:      human.KindRepairFail,
+				Reason:    "pr_review_changes_unresolved",
+				Phase:     inc.PhaseID,
+				Task:      inc.TaskID,
+				Attempted: fmt.Sprintf("%d review-fix attempts", len(inc.Attempts)),
+				Needed:    "PR review still requires changes or the fix failed verification; inspect the PR.",
+				Urgency:   human.UrgencyHigh,
+			})
+			out.Human = &h
+			out.Waiting = true
+			return out, nil
+		}
+	}
+	return out, nil
+}
+
+// pendingReviewRepair returns the repair packet prepared from a CHANGES_REQUIRED review.
+func (e *Engine) pendingReviewRepair(root string) (repair.Packet, bool) {
+	store, err := state.Open(root)
+	if err != nil {
+		return repair.Packet{}, false
+	}
+	st, err := store.Load()
+	if err != nil || st.CurrentState != state.StateRepairing || st.Repository.AgentReview != state.AgentReviewChanges {
+		return repair.Packet{}, false
+	}
+	ex, err := loadExecution(root)
+	if err != nil || ex.IncidentID == "" || ex.RepairAttempt == 0 {
+		return repair.Packet{}, false
+	}
+	raw, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(repair.PacketRef(repair.Packet{IncidentID: ex.IncidentID, Attempt: ex.RepairAttempt}))))
+	if err != nil {
+		return repair.Packet{}, false
+	}
+	rp, err := repair.Unmarshal(raw)
+	if err != nil {
+		return repair.Packet{}, false
+	}
+	return rp, true
+}
+
+func (e *Engine) reviewStillRequiresChanges(root string) bool {
+	store, err := state.Open(root)
+	if err != nil {
+		return false
+	}
+	st, err := store.Load()
+	return err == nil && st.Repository.AgentReview == state.AgentReviewChanges
 }

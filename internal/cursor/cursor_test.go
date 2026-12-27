@@ -51,6 +51,32 @@ func TestCLITrueBinaryNeverVerifies(t *testing.T) {
 	}
 }
 
+func TestCLIUsesExplicitRepairHandoffWithoutChangingCursorInvocation(t *testing.T) {
+	c := &cursor.CLI{Bin: "true"}
+	handoff := "This is a REPAIR handoff, not an ordinary task."
+	res := c.Run(context.Background(), cursor.Request{ProductRoot: t.TempDir(), PacketRel: ".project/packets/repair.json", Handoff: handoff})
+	if !res.Invoked || res.VerifiedSuccess {
+		t.Fatalf("%+v", res)
+	}
+	if got := res.Args[len(res.Args)-1]; got != handoff {
+		t.Fatalf("handoff=%q", got)
+	}
+	for _, want := range []string{"--print", "--force", "--trust", "--workspace", "--output-format"} {
+		if !contains(res.Args, want) {
+			t.Fatalf("Cursor invocation lost %q: %v", want, res.Args)
+		}
+	}
+}
+
+func contains(values []string, want string) bool {
+	for _, value := range values {
+		if value == want {
+			return true
+		}
+	}
+	return false
+}
+
 func TestFakeClaimIsNotVerification(t *testing.T) {
 	dir := t.TempDir()
 	f := cursor.Fake{ClaimSuccess: true, WriteRel: "out.txt", WriteBody: "x\n"}

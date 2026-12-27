@@ -10,6 +10,7 @@ import (
 
 	"github.com/lanternfold/prd-pr/internal/engine"
 	"github.com/lanternfold/prd-pr/internal/prd"
+	"github.com/lanternfold/prd-pr/internal/repair"
 )
 
 func looksLikePRDPath(s string) bool {
@@ -122,11 +123,16 @@ func runRuntime(args []string, stdout, stderr io.Writer, rt Runtime) int {
 		return exitError
 	}
 	if pkt.IncidentID != "" {
-		fmt.Fprintf(stdout, "repair_incident: %s\n", pkt.IncidentID)
-		fmt.Fprintf(stdout, "repair_attempt: %d\n", pkt.Attempt)
-		fmt.Fprintln(stdout, "Implement this runtime repair packet in the current Cursor session. Do not launch another Cursor.")
+		printRuntimeRepairHandoff(stdout, pkt)
 	}
 	return exitError
+}
+
+func printRuntimeRepairHandoff(stdout io.Writer, pkt repair.Packet) {
+	fmt.Fprintf(stdout, "repair_incident: %s\n", pkt.IncidentID)
+	fmt.Fprintf(stdout, "repair_attempt: %d\n", pkt.Attempt)
+	fmt.Fprintf(stdout, "repair_packet: %s\n", repair.PacketRef(pkt))
+	fmt.Fprintln(stdout, "Implement only this engine-authorized runtime repair handoff, then return control to the engine for verification.")
 }
 
 func firstNonEmptyCLI(v ...string) string {
